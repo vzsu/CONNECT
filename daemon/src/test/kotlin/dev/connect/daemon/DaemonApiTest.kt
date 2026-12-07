@@ -110,9 +110,11 @@ class DaemonApiTest {
         assertEquals(64, token.length) // 32 random bytes
 
         // Loopback only: the same port on a LAN address must refuse the connection.
+        // Windows retries a refused SYN twice (~2 s) before reporting it, so the timeout must outlast that or a
+        // refusal shows up as SocketTimeoutException.
         val lan = JmdnsDiscovery.lanAddresses().firstOrNull()
         if (lan != null) {
-            assertFailsWith<ConnectException> { Socket().use { it.connect(InetSocketAddress(lan, port), 1000) } }
+            assertFailsWith<ConnectException> { Socket().use { it.connect(InetSocketAddress(lan, port), 5000) } }
         }
     }
 

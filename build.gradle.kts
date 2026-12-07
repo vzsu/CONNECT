@@ -168,8 +168,10 @@ val checkMotion by tasks.registering {
                 f.isFile && f.extension == "kt" && !rel.startsWith("CONNECT/") && "/build/" !in "/$rel"
             }
             .toList()
-        val springs = src.flatMap { f -> Regex("""\bspring\s*(<[^>(]*>)?\s*\(""").findAll(f.readText()).map { f.relativeTo(rootDir).invariantSeparatorsPath }.toList() }
-        val tweens = src.flatMap { f -> Regex("""\btween\s*\(""").findAll(f.readText()).map { f.relativeTo(rootDir).invariantSeparatorsPath }.toList() }
+        // invariantSeparatorsPath: on Windows relativeTo().path has backslashes and would never equal motionFile.
+        fun matches(re: Regex) = src.flatMap { f -> re.findAll(f.readText()).map { f.relativeTo(rootDir).invariantSeparatorsPath }.toList() }
+        val springs = matches(Regex("""\bspring\s*(<[^>(]*>)?\s*\("""))
+        val tweens = matches(Regex("""\btween\s*\("""))
         val motionFile = "ui-tokens/src/commonMain/kotlin/dev/connect/ui/tokens/Motion.kt"
         if (springs.size != 3 || springs.any { it != motionFile }) {
             throw GradleException("Expected exactly 3 spring specs in $motionFile, found ${springs.size}: $springs")

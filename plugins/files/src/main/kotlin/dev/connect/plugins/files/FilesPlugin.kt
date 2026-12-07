@@ -35,9 +35,20 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import dev.connect.core.transport.PeerUnavailable
 import java.nio.file.Path
 import java.util.BitSet
 import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Expands a leading `~` (alone, or followed by a path separator) to [home]. A `~` anywhere else is part of the name:
+ * Windows 8.3 short names such as `C:\Users\CHAITA~1\AppData\Local\Temp` contain one.
+ */
+internal fun expandHome(path: String, home: String): String = when {
+    path == "~" -> home
+    path.startsWith("~/") || path.startsWith("~\\") -> home + path.substring(1)
+    else -> path
+}
 
 /**
  * The `files` plugin — 04-features/file-transfer.md.
@@ -124,7 +135,7 @@ class FilesPlugin(
         autoAccept = ctx.config.bool("auto_accept", true)
         dest = destinationOverride?.invoke() ?: DirectoryDestination(
             ctx.config.stringOrNull("destination")?.takeIf { it.isNotBlank() }
-                ?.let { java.nio.file.Paths.get(it.replaceFirst("~", System.getProperty("user.home"))) }
+                ?.let { java.nio.file.Paths.get(expandHome(it, System.getProperty("user.home"))) }
                 ?: java.nio.file.Paths.get(System.getProperty("user.home"), "Downloads", "CONNECT"),
         )
         // Anything in flight when we died is now waiting for its peer; nothing is lost.
@@ -139,7 +150,7 @@ class FilesPlugin(
         incoming.values.forEach { closePart(it, save = true) }
     }
 
-    override suspend fun onPeerUp(peer: PeerHandle) { startWorker(peer.id) }
+    override suspend fun onPeerUp(peer: PeerHandle) { startWorker(peer.id); wake[peer.id]?.trySend(Unit) }
 
     override suspend fun onCapsChanged(peer: PeerHandle) {
         val maySend = RECV in peer.ourCaps
@@ -263,21 +274,41 @@ class FilesPlugin(
                     "SELECT transfer_id FROM outgoing WHERE peer=? AND state IN (?,?) ORDER BY created_at, transfer_id LIMIT 1",
                     peer, TransferState.QUEUED.name, TransferState.WAITING.name,
                 ) { it.str(0)!! }
-                if (next == null) { w.receive(); continue }
-                try {
-                    runOutgoing(next, peer)
-                } catch (c: CancellationException) {
-                    throw c
-                } catch (e: CapabilityDenied) {
-                    // file-transfer.md "Capability revoked mid-transfer": stop, keep the manifest, say so.
-                    ctx.log.info("send $next stopped: ${e.message}")
-                    outgoing[next]?.let { stopRevoked(it) }
-                } catch (e: Exception) {
-                    ctx.log.warn("send $next failed: ${e.message}", e)
-                    outgoing[next]?.let { failOut(it, e.message ?: e.toString()) }
-                }
+                // Nothing to send, or the link is gone: sleep until onPeerUp / send() wakes us (or onPeerDown cancels).
+                if (next == null || !sendOne(next, peer)) w.receive()
             }
         }
+    }
+
+    /** Runs one queued transfer. Returns false when the link to [peer] was lost and the worker should wait. */
+    private suspend fun sendOne(id: String, peer: NodeId): Boolean {
+        var linkUp = true
+        try {
+            runOutgoing(id, peer)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (e: CapabilityDenied) {
+            // file-transfer.md "Capability revoked mid-transfer": stop, keep the manifest, say so.
+            ctx.log.info("send $id stopped: ${e.message}")
+            outgoing[id]?.let { stopRevoked(it) }
+        } catch (e: PeerUnavailable) {
+            linkUp = false; linkLost(id, peer, e)
+        } catch (e: Exception) {
+            linkUp = ctx.peers().any { it.id == peer }
+            if (!linkUp) linkLost(id, peer, e)
+            else { ctx.log.warn("send $id failed: ${e.message}", e); outgoing[id]?.let { failOut(it, e.message ?: e.toString()) } }
+        }
+        return linkUp
+    }
+
+    /**
+     * The link went down under a send. That is onPeerDown's job, but the send can see it first: the transport throws
+     * before the session's down event reaches the plugin. Not a failure: the transfer waits and resumes from the
+     * receiver's manifest. (Seen on Windows: the receiver-kill test ended FAILED instead of WAITING.)
+     */
+    private fun linkLost(id: String, peer: NodeId, e: Exception) {
+        ctx.log.info("send $id waiting: link to $peer lost (${e.message})")
+        outgoing[id]?.let { if (!it.state.terminal && it.state != TransferState.PAUSED) setOutState(it, TransferState.WAITING) }
     }
 
     private suspend fun runOutgoing(id: String, peer: NodeId) {
