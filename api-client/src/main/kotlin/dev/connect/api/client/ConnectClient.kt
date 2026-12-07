@@ -93,14 +93,14 @@ class ConnectClient(val port: Int, private val token: String, private val host: 
         fun fromHome(home: Path): ConnectClient {
             val tokenFile = home.resolve(ApiPaths.TOKEN_FILE)
             val portFile = home.resolve(ApiPaths.PORT_FILE)
-            val port = runCatching { Files.readString(portFile).trim().toInt() }.getOrNull()
+            val port = runCatching { String(Files.readAllBytes(portFile), Charsets.UTF_8).trim().toInt() }.getOrNull()
                 ?: throw DaemonUnreachable("daemon not running — `connect daemon start` (no $portFile)")
-            val token = try { Files.readString(tokenFile).trim() } catch (e: Exception) { throw TokenUnavailable(tokenFile, e) }
+            val token = try { String(Files.readAllBytes(tokenFile), Charsets.UTF_8).trim() } catch (e: Exception) { throw TokenUnavailable(tokenFile, e) }
             if (token.isEmpty()) throw TokenUnavailable(tokenFile)
             return ConnectClient(port, token)
         }
 
-        fun defaultHome(): Path = System.getenv("CONNECT_HOME")?.let { Path.of(it) } ?: Path.of(System.getProperty("user.home"), ".connect")
+        fun defaultHome(): Path = System.getenv("CONNECT_HOME")?.let { java.nio.file.Paths.get(it) } ?: java.nio.file.Paths.get(System.getProperty("user.home"), ".connect")
     }
 
     // ------------------------------------------------------------------------------------------ transport

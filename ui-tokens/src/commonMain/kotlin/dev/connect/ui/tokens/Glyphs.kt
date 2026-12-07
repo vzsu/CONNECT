@@ -250,8 +250,21 @@ object Glyphs {
         "#...#",
         ".....")
 
+    val CHEVRON_LEFT = GlyphPattern.parse("chevron-left",
+        ".....",
+        "..#..",
+        ".#...",
+        "..#..",
+        ".....")
+    val CHEVRON_RIGHT = GlyphPattern.parse("chevron-right",
+        ".....",
+        "..#..",
+        "...#.",
+        "..#..",
+        ".....")
+
     val all: List<GlyphPattern> = listOf(PHONE, TABLET, LAPTOP, DESKTOP, FILE, SEND, RECEIVE, LINK, UNLINK, BELL, CLIPBOARD,
-        CURSOR, BATTERY, LOCK, CHECK, CROSS, PLUS, WIFI, ALERT, GEAR, PAIR, PAUSE, PLAY, SEARCH, CHEVRON_DOWN, CHEVRON_UP)
+        CURSOR, BATTERY, LOCK, CHECK, CROSS, PLUS, WIFI, ALERT, GEAR, PAIR, PAUSE, PLAY, SEARCH, CHEVRON_DOWN, CHEVRON_UP, CHEVRON_LEFT, CHEVRON_RIGHT)
 
     /** The device glyph for a platform name from the API. */
     fun forPlatform(platform: String, tablet: Boolean = false) = when (platform.uppercase()) {

@@ -183,3 +183,129 @@ val installDesktop by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("install/connect"))
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
+
+// ---------------------------------------------------------------------------
+// Android API floor for the JVM modules that run inside the Android service.
+// core/daemon/plugins are plain kotlin("jvm") modules compiled against JDK 21, so Android lint never sees them —
+// a `Path.of` (API 34) or `List.of` (API 30) there compiles fine and crashes on a minSdk-26 phone. This parses the
+// constant pool of every class that ships in the APK's daemon and fails on any platform member newer than minSdk,
+// using the SDK's own api-versions.xml.
+// ---------------------------------------------------------------------------
+val androidMinSdk = 26
+val androidApiJars = listOf(":third-party:noise-kotlin", ":core", ":api-model", ":api-client", ":plugins:files", ":plugins:ping", ":plugins:fleet", ":daemon")
+
+val checkAndroidApi by tasks.registering {
+    group = "verification"
+    description = "Fails if code that runs on Android references a JDK API newer than minSdk $androidMinSdk."
+    val jarTasks = androidApiJars.map { "$it:jar" }
+    dependsOn(jarTasks)
+    doLast {
+        val sdk = java.util.Properties().apply { file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
+            .getProperty("sdk.dir") ?: System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
+        val db = sdk?.let { s -> file(s).resolve("platforms").listFiles()?.filter { it.name.startsWith("android-") }
+            ?.maxByOrNull { it.name.removePrefix("android-").toIntOrNull() ?: 0 }?.resolve("data/api-versions.xml") }
+        if (db == null || !db.exists()) { logger.warn("checkAndroidApi: no Android SDK api-versions.xml — skipped"); return@doLast }
+
+        class Api(val since: Int, val members: MutableMap<String, Int> = HashMap(), val supers: MutableList<String> = ArrayList())
+        val apis = HashMap<String, Api>()
+        val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(db)
+        val classes = doc.getElementsByTagName("class")
+        for (i in 0 until classes.length) {
+            val c = classes.item(i) as org.w3c.dom.Element
+            val api = Api(c.getAttribute("since").toIntOrNull() ?: 1)
+            val kids = c.childNodes
+            for (k in 0 until kids.length) {
+                val e = kids.item(k) as? org.w3c.dom.Element ?: continue
+                when (e.tagName) {
+                    "method", "field" -> api.members[e.getAttribute("name")] = e.getAttribute("since").toIntOrNull() ?: api.since
+                    "extends", "implements" -> api.supers += e.getAttribute("name")
+                }
+            }
+            apis[c.getAttribute("name")] = api
+        }
+
+        fun memberSince(owner: String, key: String, seen: MutableSet<String> = HashSet()): Int? {
+            if (!seen.add(owner)) return null
+            val a = apis[owner] ?: return null
+            a.members[key]?.let { return it }
+            for (s in a.supers) memberSince(s, key, seen)?.let { return it }
+            return if (owner != "java/lang/Object") memberSince("java/lang/Object", key, seen) else null
+        }
+
+        /** (owner, member, descriptor) for every class/method/field reference in a class file's constant pool. */
+        fun refs(bytes: ByteArray): List<Triple<String, String, String>> {
+            val inp = java.io.DataInputStream(bytes.inputStream())
+            inp.skipBytes(8)
+            val n = inp.readUnsignedShort()
+            val utf = arrayOfNulls<String>(n); val tag = IntArray(n); val a = IntArray(n); val b = IntArray(n)
+            var i = 1
+            while (i < n) {
+                tag[i] = inp.readUnsignedByte()
+                when (tag[i]) {
+                    1 -> utf[i] = inp.readUTF()
+                    3, 4 -> inp.skipBytes(4)
+                    5, 6 -> { inp.skipBytes(8); i++ }
+                    7, 8, 16, 19, 20 -> a[i] = inp.readUnsignedShort()
+                    9, 10, 11, 12, 17, 18 -> { a[i] = inp.readUnsignedShort(); b[i] = inp.readUnsignedShort() }
+                    15 -> { inp.skipBytes(1); a[i] = inp.readUnsignedShort() }
+                    else -> throw GradleException("bad constant pool tag ${tag[i]}")
+                }
+                i++
+            }
+            val out = ArrayList<Triple<String, String, String>>()
+            for (j in 1 until n) when (tag[j]) {
+                7 -> out += Triple(utf[a[j]]!!.removePrefix("[").trim('L', ';'), "", "")
+                9, 10, 11 -> {
+                    val owner = utf[a[a[j]]]!!
+                    val nat = b[j]
+                    out += Triple(owner, utf[a[nat]]!!, utf[b[nat]]!!)
+                }
+            }
+            return out
+        }
+
+        val problems = sortedSetOf<String>()
+        androidApiJars.forEach { path ->
+            val jar = project(path).tasks.named("jar", Jar::class.java).get().archiveFile.get().asFile
+            java.util.zip.ZipFile(jar).use { z ->
+                z.entries().asSequence().filter { it.name.endsWith(".class") }
+                    // Desktop-only code that the Android service never loads.
+                    .filterNot { it.name.startsWith("dev/connect/daemon/desktop/") || it.name.startsWith("dev/connect/daemon/MainKt") }
+                    .forEach { e ->
+                        val from = e.name.removeSuffix(".class")
+                        refs(z.getInputStream(e).readBytes()).forEach { (owner, name, desc) ->
+                            if (owner.startsWith("java/lang/invoke/")) return@forEach // D8 desugars indy lambdas/concat
+                            val api = apis[owner] ?: return@forEach                   // not a platform class
+                            val since = if (name.isEmpty()) api.since else {
+                                val key = if (desc.startsWith("(")) name + desc else name
+                                memberSince(owner, key) ?: run { problems += "$path $from → $owner.$name$desc: not in the Android API"; return@forEach }
+                            }
+                            if (since > androidMinSdk) problems += "$path $from → $owner${if (name.isEmpty()) "" else ".$name$desc"}: API $since"
+                        }
+                    }
+            }
+        }
+        // -Pconnect.apiCheckDeps: also report (not fail on) third-party jars the Android daemon ships with.
+        if (providers.gradleProperty("connect.apiCheckDeps").isPresent) {
+            val skip = listOf("jmdns", "sqlite-jdbc", "sqlite-driver", "jna", "slf4j-nop", "platform-windows", "kotlin-stdlib", "annotations")
+            val deps = project(":daemon").configurations.getByName("runtimeClasspath").resolve()
+                .filter { f -> f.name.endsWith(".jar") && skip.none { f.name.startsWith(it) } && androidApiJars.none { p -> f.name.startsWith(project(p).name) } }
+            val depProblems = sortedMapOf<String, MutableSet<String>>()
+            deps.forEach { jar ->
+                java.util.zip.ZipFile(jar).use { z ->
+                    z.entries().asSequence().filter { it.name.endsWith(".class") && !it.name.startsWith("META-INF/versions/") }.forEach { e ->
+                        refs(z.getInputStream(e).readBytes()).forEach { (owner, name, desc) ->
+                            if (owner.startsWith("java/lang/invoke/")) return@forEach
+                            val api = apis[owner] ?: return@forEach
+                            val since = if (name.isEmpty()) api.since else memberSince(owner, if (desc.startsWith("(")) name + desc else name) ?: 999
+                            if (since > androidMinSdk) depProblems.getOrPut(jar.name) { sortedSetOf() } += "$owner${if (name.isEmpty()) "" else ".$name"} (${if (since == 999) "absent" else "API $since"}) ← ${e.name.removeSuffix(".class")}"
+                        }
+                    }
+                }
+            }
+            depProblems.forEach { (jar, ps) -> logger.lifecycle("[deps] $jar: ${ps.size} reference(s)\n    " + ps.take(12).joinToString("\n    ")) }
+        }
+        if (problems.isNotEmpty()) throw GradleException("Android API floor ($androidMinSdk) violations:\n  " + problems.joinToString("\n  "))
+        logger.lifecycle("checkAndroidApi: OK (${androidApiJars.size} modules, minSdk $androidMinSdk)")
+    }
+}

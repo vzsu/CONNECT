@@ -1,0 +1,49 @@
+package dev.connect.ui.android
+
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * What the screens need from the app shell that is not part of the daemon's API: the service lifecycle, the system
+ * pickers, battery settings. Implemented by :android-app (which may use :platform-android); ui-android itself never
+ * reaches past the local API.
+ */
+interface PlatformActions {
+    val service: StateFlow<ServiceStatus>
+    val destination: StateFlow<DestinationInfo>
+    val battery: StateFlow<BatteryInfo>
+    val reducedMotion: Boolean
+
+    fun startService()
+    fun pauseService()
+    fun resumeService()
+    fun stopService()
+
+    /** System document picker, then hand the files to the service with their read grants. */
+    fun pickFilesAndSend(deviceId: String)
+    /** ACTION_OPEN_DOCUMENT_TREE; the result updates [destination]. */
+    fun pickDestination()
+    fun requestBatteryExemption()
+    fun openOemSettings()
+    fun setOemStepDone(index: Int, done: Boolean)
+    fun setStartOnBoot(on: Boolean)
+    /** Re-read battery and destination state (call on resume — the user may have changed settings). */
+    fun refresh()
+}
+
+enum class ServiceStatus { STOPPED, STARTING, RUNNING, PAUSED, FAILED }
+
+data class DestinationInfo(
+    val description: String,
+    val chosen: Boolean,
+    val needsRepick: Boolean = false,
+    val warning: String? = null,
+)
+
+data class BatteryInfo(
+    val ignoringOptimizations: Boolean,
+    val oemBrand: String? = null,
+    val oemSteps: List<String> = emptyList(),
+    val oemStepsDone: Set<Int> = emptySet(),
+    val oemDeepLink: Boolean = false,
+    val startOnBoot: Boolean = true,
+)

@@ -89,23 +89,23 @@ class DirectoryDestination(private val dir: Path) : Destination {
     }
 
     override fun reopenPart(ref: String): PartFile? {
-        val p = inside(Path.of(ref))
+        val p = inside(java.nio.file.Paths.get(ref))
         if (!Files.exists(p)) return null
         return ChannelPart(ref, FileChannel.open(p, StandardOpenOption.READ, StandardOpenOption.WRITE))
     }
 
-    override fun deletePart(ref: String) { runCatching { Files.deleteIfExists(inside(Path.of(ref))) } }
+    override fun deletePart(ref: String) { runCatching { Files.deleteIfExists(inside(java.nio.file.Paths.get(ref))) } }
 
     override fun finalize(part: PartFile, name: String): String {
         part.force(); part.close()
         val safe = Names.sanitize(name)
         val target = Names.candidates(safe).map { inside(dir.resolve(it)) }.first { !Files.exists(it) }
-        Files.move(Path.of(part.ref), target, StandardCopyOption.ATOMIC_MOVE)
+        Files.move(java.nio.file.Paths.get(part.ref), target, StandardCopyOption.ATOMIC_MOVE)
         return target.toString()
     }
 
     override fun exists(ref: String, size: Long): Boolean = runCatching {
-        val p = Path.of(ref); Files.isRegularFile(p) && Files.size(p) == size
+        val p = java.nio.file.Paths.get(ref); Files.isRegularFile(p) && Files.size(p) == size
     }.getOrDefault(false)
 
     override fun usableSpace(): Long? = runCatching { Files.createDirectories(dir); Files.getFileStore(dir).usableSpace }.getOrNull()
@@ -125,7 +125,7 @@ class ChannelPart(override val ref: String, private val ch: FileChannel) : PartF
 /** Desktop sources: plain paths. */
 object PathSources : SourceResolver {
     override fun resolve(ref: String): FileSource? {
-        val p = runCatching { Path.of(ref).toAbsolutePath() }.getOrNull() ?: return null
+        val p = runCatching { java.nio.file.Paths.get(ref).toAbsolutePath() }.getOrNull() ?: return null
         if (!Files.isRegularFile(p)) return null
         val attrs = Files.readAttributes(p, BasicFileAttributes::class.java)
         return object : FileSource {

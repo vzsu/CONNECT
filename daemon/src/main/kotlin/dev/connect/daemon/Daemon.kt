@@ -79,7 +79,7 @@ class Daemon(val options: DaemonOptions) {
         Files.createDirectories(options.home)
         val path = options.home.resolve("config.toml")
         if (!Files.exists(path)) {
-            Files.writeString(path, Config.defaultText(options.displayNameDefault, admin = options.platform != Platform.ANDROID))
+            Files.write(path, Config.defaultText(options.displayNameDefault, admin = options.platform != Platform.ANDROID).toByteArray(Charsets.UTF_8))
         }
         return Config.load(path)
     }
