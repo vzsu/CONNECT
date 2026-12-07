@@ -83,6 +83,8 @@ utilisation 69–84 %, p95 queue 2.5–66 ms, all within thresholds.
 
 - **CI** `.github/workflows/ci.yml`: the five jobs from `08-dev-process` (build, unit-tests, module-boundaries, lint,
   chaos-tests) on push and pull request, JDK 21, the runners' Android SDK, debug APK uploaded as an artifact.
+  First run on GitHub (commit 3643a36): **all five jobs green**, about 5 minutes each, including the timed chaos
+  scenarios on GitHub's runners.
 - **ktlint 1.8.0 + detekt 1.23.8**, run as CLIs from Gradle (`ktlintCheck`, `ktlintFormat`, `detekt`). Both pass.
   - ktlint (`.editorconfig`): `intellij_idea` style (the repo's `kotlin.code.style=official`), 160 columns. The
     wrapping/blank-line layout rules are disabled, with the reason in the file: they encode a different layout
