@@ -4,8 +4,36 @@ Branch `ccr-7ce02bb4-fhyu2x`. Spec: `CONNECT/` (the roadmap in `CONNECT/10-roadm
 starts until the previous phase's exit criteria are met **with evidence**).
 
 **Status:** Phase 0 and Phase 1 software is complete and green on the simulated link (`LoopbackTransport`) and on real
-loopback sockets. **The hardware exit criteria are not met**: nothing has run on a real Windows PC and Android phone
-yet. Phase 2 (clipboard, input, Shizuku) must not start until they are.
+loopback sockets, on Linux CI **and now on a real Windows 11 PC** (see "Windows session" below). **The hardware exit
+criteria are not met**: no Android device has been connected yet. Phase 2 (clipboard, input, Shizuku) must not start
+until they are.
+
+## Windows session (2026-12-07, on the owner's PC)
+
+PC: Windows 11 Home 10.0.26300, AMD Ryzen 3 7320U (4 cores / 8 threads, 15 W), Wi-Fi 192.168.31.x, JDK 21.0.13
+(Temurin), Android SDK at `C:\Users\Chaitanya\agentShellEnv\android_sdk`. First time the suite ran on Windows. Six
+real bugs found and fixed, each measured:
+
+| Bug | Symptom on Windows | Fix | Evidence |
+|---|---|---|---|
+| `checkMotion` path compare | build failed: 3 springs "not in" Motion.kt | `invariantSeparatorsPath` | build green |
+| `~` expansion in files destination | `C:\Users\CHAITA~1\…` (8.3 temp dir) became `C:/Users/CHAITAC:\Users\…1/…`; every received file failed | expand only a leading `~` | `ExpandHomeTest`; cli/daemon/android-app tests green |
+| Send failure on link loss | receiver-kill test ended FAILED (never resumes) | `PeerUnavailable`/no session → WAITING | `FilesPluginTest` green |
+| OS timer granularity | every 0.5–2 ms wait took **15.5 ms p50** (windowless process is power-throttled; `timeBeginPeriod` ignored) | `WindowsTimerResolution`: opt out of timer throttling + `timeBeginPeriod(1)`, via a core SPI | `parkNanos(2 ms)` p50 **2.1 ms**, p95 3.0 ms (`WindowsTimerResolutionTest`) |
+| Realtime receive path | realtime reached the plugin **80 ms** after a 5 ms link (transport arrival 5–12 ms) | priority lane on its own max-priority thread; `PeerHandle` cap sets cached by grant generation (was ~30 grant checks per message, 24–176 ms under load) | REORDER age p50 **10 ms**; `QosTest` realtime p99 under bulk 9.1 ms |
+| Clock-sync stamps | t2/t4 taken when the node got to the message: session-start backlog (30–240 ms) skewed every initial sample | stamp on transport arrival (clock-sync.md "on receive") | ASYMMETRIC 2/40 ms: off by 18–19 ms (theory 19; was 26–35); CLOCK_JUMP drift 0.08–0.3 ms (was 3 ms) |
+
+**Still open on this PC (not fixed, numbers recorded):**
+- **Pacer reads host delay as queue on a loaded 4-core laptop.** In 1 of 4 isolated drop runs and 2 of 3 full-suite
+  runs, LONG_DROP's setup timed out at "a third of the way": pacer at **5 Mbit/s on an 80 Mbit/s link**, probe RTT
+  42 ms vs 16 ms baseline while the simulated queue was near empty, 9.6 MB of the 10.5 MB needed in 30 s. Same family
+  as the original jitter collapse; the existing noise defences don't trigger because the rate is above minimum.
+  Needs a measured fix (pacer sim with injected host delay), not a threshold change.
+- SLOW_LINK once showed progress flat for ~5 s (`209811` × 5 samples) in a full-suite run; passed in the others.
+- DISK_FULL once re-sent 16.2 MB of a 14.7 MB file under full-suite load (bulk still in flight when the receiver
+  failed, plus a 6-chunk top-up); passed 2/2 in isolation.
+- `CliTest > watch --json` timed out once in the full run; 3/3 green alone.
+All four are load-dependent on this machine (two full nodes, crypto and hashing in one JVM on 4 cores).
 
 ## Commands
 
@@ -117,10 +145,24 @@ utilisation 69–84 %, p95 queue 2.5–66 ms, all within thresholds.
 10. Session churn: when both sides dial at once after a resume, logs can show more than one "session up" before the
     tie-break settles (functionally harmless; seen in earlier runs, not in the last 120 s LONG_DROP).
 11. detekt runs with a baseline of 328 pre-existing findings (above).
+12. **`connect pull` needs a spec decision**, not just code: `02-architecture/capability-model.md` has no capability
+    for a device reading another device's storage (only `file.send`/`file.recv`). Pull lets the PC read the phone's
+    files, so it needs a new capability (risk level, default, prompt mode) before it can be built. `rules` is Phase 4
+    (`fleet-handoff-rules.md`).
+13. The daemon keeps a 1 ms timer and opts out of Windows timer throttling while it runs (`WindowsTimerResolution`):
+    needed for NFR-1/2 on Windows, costs some idle power. Measure on battery as part of NFR-8.
+14. Node consumes REALTIME + CONTROL on one dedicated max-priority thread (`connect-priority-<name>`). A plugin
+    `handle()` that blocks on that path now blocks the lane, as it did before on the pool. Keep handlers short.
 
 ## Hardware exit criteria — needs a real Windows PC + Android phone on one Wi-Fi
 
 Cannot be done in a container. Use the PR template's checklist and record numbers in `docs/test-results/`.
+
+State on 2026-12-07: the owner's PC has adb 1.0.41 and scrcpy under `C:\Users\Chaitanya\agentShellEnv\`. The Redmi Pad
+answered on Wi-Fi at 192.168.31.94 with wireless-debugging ports open, but this PC's adb key is not paired with it
+(`adb connect` gives `offline`). Next step: on the tablet, Developer options → Wireless debugging → "Pair device with
+pairing code", then `adb pair <ip>:<port> <code>` and `adb connect <ip>:<connect-port>`. Nothing in the list below has
+been run yet. Results go to `docs/phase0-results.md` (latency) and `docs/test-results/<date>-hardware.md`.
 
 - Phase 0 latency numbers: realtime p99 idle (NFR-1 ≤ 25 ms) and under bulk (NFR-2 ≤ 40 ms, ≤ 1.6× idle);
   bulk vs `iperf3`.
