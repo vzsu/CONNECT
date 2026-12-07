@@ -1,0 +1,136 @@
+package dev.connect.core.transport.qos
+
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Depth-1 coalescing slot for one REALTIME type (quic-streams-qos.md).
+ * **Overwrite, never append.** This is the single most important line in the latency story.
+ */
+class RealtimeSlot<T : Any> {
+    private val pending = AtomicReference<T?>(null)
+    private val overwrites = AtomicLong()
+
+    fun offer(item: T) {
+        if (pending.getAndSet(item) != null) overwrites.incrementAndGet()
+    }
+
+    fun take(): T? = pending.getAndSet(null)
+    fun isPending(): Boolean = pending.get() != null
+    val overwritten: Long get() = overwrites.get()
+}
+
+/** One [RealtimeSlot] per realtime message type. Types are few; lookups never allocate after first use. */
+class RealtimeSlotSet<T : Any> {
+    private val slots = java.util.concurrent.ConcurrentHashMap<String, RealtimeSlot<T>>()
+    fun slot(type: String): RealtimeSlot<T> = slots[type] ?: slots.computeIfAbsent(type) { RealtimeSlot() }
+    inline fun drain(block: (T) -> Unit) {
+        for (s in all()) s.take()?.let(block)
+    }
+    fun all(): Collection<RealtimeSlot<T>> = slots.values
+    fun hasPending(): Boolean { for (s in slots.values) if (s.isPending()) return true; return false }
+    val overwritten: Long get() = slots.values.sumOf { it.overwritten }
+}
+
+/**
+ * The bulk pacer — quic-streams-qos.md "The key mechanism".
+ *
+ * The control variable is **realtime latency**, not throughput (LEDBAT, RFC 6817, applied above the transport).
+ * - allowance = bandwidthEstimate × (1 − headroom)
+ * - realtime RTT inflation > 1.5× baseline → back off (headroom ↑, estimate ↓)
+ * - inflation < 1.1× and bulk is backlogged → probe upward
+ *
+ * Thread-safe; [acquire] is called from the bulk writer, [onLatencySample] from the probe receiver.
+ */
+class BulkPacer(
+    initialBps: Long = 10_000_000L,
+    private val maxBps: Long = 2_000_000_000L,
+    private val minBps: Long = 256_000L,
+    private val nanoTime: () -> Long = System::nanoTime,
+) {
+    @Volatile var bandwidthEstimate: Long = initialBps; private set
+    @Volatile var headroomFraction: Double = 0.20; private set
+    @Volatile var enabled: Boolean = true
+
+    private val lock = Object()
+    private var tokens = 0.0
+    private var lastRefill = nanoTime()
+    @Volatile private var backloggedSinceSample = false
+
+    /** Effective pacing rate in bits/s. */
+    val rateBps: Long get() = (bandwidthEstimate * (1 - headroomFraction)).toLong()
+
+    /** The spec's formula, exposed for tests. */
+    fun allowanceBytes(elapsedMicros: Long): Long = (rateBps / 8.0 * elapsedMicros / 1_000_000.0).toLong()
+
+    /**
+     * Blocks the calling (bulk) coroutine/thread until [bytes] may be sent. Returns nanos waited.
+     * Burst is capped at ~2 ms of rate (min one slice) so a long idle period can't produce a bufferbloat burst.
+     */
+    suspend fun acquire(bytes: Int): Long {
+        if (!enabled) return 0
+        var waited = 0L
+        while (true) {
+            val waitNanos: Long
+            synchronized(lock) {
+                refill()
+                if (tokens >= bytes) { tokens -= bytes; return waited }
+                backloggedSinceSample = true
+                val deficit = bytes - tokens
+                waitNanos = max(200_000L, (deficit * 8 / rateBps.coerceAtLeast(1) * 1e9).toLong())
+            }
+            val ms = waitNanos / 1_000_000
+            if (ms >= 1) kotlinx.coroutines.delay(min(ms, 20)) else kotlinx.coroutines.yield()
+            waited += waitNanos
+        }
+    }
+
+    private fun refill() {
+        val now = nanoTime()
+        val dt = (now - lastRefill).coerceAtLeast(0)
+        lastRefill = now
+        val burstCap = max(64 * 1024.0, rateBps / 8.0 * 0.002)
+        tokens = min(burstCap, tokens + rateBps / 8.0 * dt / 1e9)
+    }
+
+    /** Called on every realtime RTT sample. This is the feedback loop. */
+    fun onLatencySample(rttMicros: Long, baselineMicros: Long) {
+        if (baselineMicros <= 0) return
+        val inflation = rttMicros.toDouble() / baselineMicros
+        synchronized(lock) {
+            when {
+                inflation > 1.5 -> {
+                    headroomFraction = (headroomFraction * 1.5).coerceAtMost(0.80)
+                    bandwidthEstimate = max(minBps, (bandwidthEstimate * 0.85).toLong())
+                    tokens = 0.0
+                }
+                inflation < 1.1 -> {
+                    headroomFraction = (headroomFraction * 0.95).coerceAtLeast(0.10)
+                    if (backloggedSinceSample) bandwidthEstimate = min(maxBps, (bandwidthEstimate * 1.06).toLong())
+                }
+            }
+            backloggedSinceSample = false
+        }
+    }
+}
+
+/**
+ * Baseline RTT = minimum over a sliding window (clock-sync.md: queueing only ever adds delay, so the minimum is
+ * the truth). Window keeps the baseline honest after a path change.
+ */
+class RttTracker(private val windowMicros: Long = 30_000_000L) {
+    private val samples = ArrayDeque<LongArray>() // [atMicros, rtt]
+    @Volatile var last: Long = 0; private set
+    @Volatile var baseline: Long = 0; private set
+
+    @Synchronized
+    fun add(nowMicros: Long, rttMicros: Long) {
+        last = rttMicros
+        while (samples.isNotEmpty() && nowMicros - samples.first()[0] > windowMicros) samples.removeFirst()
+        while (samples.isNotEmpty() && samples.last()[1] >= rttMicros) samples.removeLast() // monotonic min-queue
+        samples.addLast(longArrayOf(nowMicros, rttMicros))
+        baseline = samples.first()[1]
+    }
+}
