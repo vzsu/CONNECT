@@ -169,7 +169,7 @@ val checkMotion by tasks.registering {
 
 tasks.register("verifyArchitecture") {
     group = "verification"
-    dependsOn(checkModuleBoundaries, checkDesignTokens, checkMotion)
+    dependsOn(checkModuleBoundaries, checkDesignTokens, checkMotion, "checkWallClock", "checkAndroidApi")
 }
 
 // --- Desktop distribution: bin/connect + bin/connectd sharing one lib/ ------------------------------------------
@@ -307,5 +307,22 @@ val checkAndroidApi by tasks.registering {
         }
         if (problems.isNotEmpty()) throw GradleException("Android API floor ($androidMinSdk) violations:\n  " + problems.joinToString("\n  "))
         logger.lifecycle("checkAndroidApi: OK (${androidApiJars.size} modules, minSdk $androidMinSdk)")
+    }
+}
+
+// --- checkWallClock ---------------------------------------------------------------------------------------------
+// 09-testing/strategy.md CLOCK_JUMP: intervals use System.nanoTime(); the wall clock is read only through
+// dev.connect.core.time.WallClock, so the chaos suite can jump it and see every reader react.
+val checkWallClock by tasks.registering {
+    group = "verification"
+    description = "Forbids direct wall-clock reads in core, plugins and the daemon."
+    val roots = listOf("core/src/main", "plugins", "daemon/src/main").map { file(it) }
+    inputs.files(roots.map { fileTree(it) { include("**/*.kt") } })
+    doLast {
+        val bad = roots.flatMap { r -> r.walkTopDown().filter { it.isFile && it.extension == "kt" && "/src/main/" in it.invariantSeparatorsPath } }
+            .filter { it.name != "WallClock.kt" }
+            .flatMap { f -> f.readLines().mapIndexedNotNull { i, l -> if (Regex("""System(\.|::)currentTimeMillis""").containsMatchIn(l)) "${f.relativeTo(rootDir)}:${i + 1}" else null } }
+        if (bad.isNotEmpty()) throw GradleException("Read the wall clock through WallClock.nowMs() (or use System.nanoTime() for intervals):\n" + bad.joinToString("\n"))
+        logger.lifecycle("checkWallClock: OK")
     }
 }

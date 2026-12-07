@@ -30,6 +30,12 @@ interface Plugin {
     suspend fun handle(peer: PeerHandle, env: Envelope)
     suspend fun onStop()
 
+    /**
+     * A grant between us and [peer] changed mid-session (matrix edit, revocation, expiry, admin sync). [peer] carries
+     * the caps as they are now. capability-model.md: a revoked cap stops the operation cleanly, keeping its state.
+     */
+    suspend fun onCapsChanged(peer: PeerHandle) {}
+
     /** Snapshot contribution for `GET /v1/state` (the UI is snapshot + events). */
     fun state(): JsonElement? = null
 

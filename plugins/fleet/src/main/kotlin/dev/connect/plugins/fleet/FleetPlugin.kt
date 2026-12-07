@@ -1,5 +1,6 @@
 package dev.connect.plugins.fleet
 
+import dev.connect.core.time.WallClock
 import dev.connect.core.envelope.Envelope
 import dev.connect.core.envelope.NodeId
 import dev.connect.core.envelope.PluginDecl
@@ -87,11 +88,11 @@ class FleetPlugin(private val probe: FleetProbe) : Plugin {
 
     /** On change, at most once per 30 s; a change inside the window is sent when the window closes (latest wins). */
     private fun publish() {
-        val now = System.currentTimeMillis()
+        val now = WallClock.nowMs()
         val wait = MIN_INTERVAL_MS - (now - lastSentAt)
         if (wait <= 0) { lastSentAt = now; broadcast(); return }
         if (pending?.isActive == true) return
-        pending = ctx.scope.launch { delay(wait); lastSentAt = System.currentTimeMillis(); broadcast() }
+        pending = ctx.scope.launch { delay(wait); lastSentAt = WallClock.nowMs(); broadcast() }
     }
 
     private fun broadcast() {

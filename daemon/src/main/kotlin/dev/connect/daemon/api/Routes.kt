@@ -1,5 +1,6 @@
 package dev.connect.daemon.api
 
+import dev.connect.core.time.WallClock
 import dev.connect.api.model.Ack
 import dev.connect.api.model.ApiJson
 import dev.connect.api.model.AuditView
@@ -248,7 +249,7 @@ class Routes(private val d: Daemon, private val server: ApiServer) {
         id = node.selfId, name = node.displayName, platform = node.platform.name, admin = node.isAdmin,
         version = node.appVersion, ready = node.ready.value, listenPort = d.transport.listenPort, apiPort = server.port,
         keyStore = d.options.secretStore.mechanism, privilege = node.privilege.level.value.name,
-        uptimeMs = System.currentTimeMillis() - d.startedAt,
+        uptimeMs = WallClock.nowMs() - d.startedAt,
     )
 
     fun devices(): List<DeviceView> {
@@ -303,7 +304,7 @@ class Routes(private val d: Daemon, private val server: ApiServer) {
             ps.any { it.health != "ok" } -> "degraded"
             else -> "ok"
         }
-        return HealthView(status, node.ready.value, System.currentTimeMillis() - d.startedAt, ps)
+        return HealthView(status, node.ready.value, WallClock.nowMs() - d.startedAt, ps)
     }
 
     fun snapshot(): StateSnapshot {

@@ -36,7 +36,8 @@ class ChunkHeader(val transferId: String, val index: Int, val offset: Long, val 
 @Serializable class Have(val transferId: String, val bitmap: ByteArray)
 @Serializable class Done(val transferId: String, val rootHash: ByteArray)
 @Serializable class Verify(val transferId: String, val ok: Boolean, val missing: IntArray = IntArray(0), val reason: String? = null)
-@Serializable class Cancel(val transferId: String, val reason: String = "cancelled")
+/** [failed]: the receiver hit an error (disk full, folder gone) — the sender shows FAILED with [reason], not CANCELLED. */
+@Serializable class Cancel(val transferId: String, val reason: String = "cancelled", val failed: Boolean = false)
 @Serializable class Pause(val transferId: String)
 
 enum class TransferState { QUEUED, OFFERED, ACTIVE, PAUSED, WAITING, COMPLETE, FAILED, CANCELLED, REJECTED;

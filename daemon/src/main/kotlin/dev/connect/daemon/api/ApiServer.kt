@@ -1,5 +1,6 @@
 package dev.connect.daemon.api
 
+import dev.connect.core.time.WallClock
 import dev.connect.api.model.ApiJson
 import dev.connect.api.model.ApiPaths
 import dev.connect.api.model.EventDto
@@ -242,11 +243,11 @@ class IdempotencyCache(private val ttlMs: Long = 10 * 60_000, private val max: I
 
     @Synchronized fun get(key: String): Reply? {
         val e = map[key] ?: return null
-        if (System.currentTimeMillis() - e.at > ttlMs) { map.remove(key); return null }
+        if (WallClock.nowMs() - e.at > ttlMs) { map.remove(key); return null }
         return e.reply
     }
 
-    @Synchronized fun put(key: String, r: Reply) { map[key] = Entry(r, System.currentTimeMillis()) }
+    @Synchronized fun put(key: String, r: Reply) { map[key] = Entry(r, WallClock.nowMs()) }
 }
 
 /**

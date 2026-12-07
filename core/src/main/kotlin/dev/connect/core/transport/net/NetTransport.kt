@@ -374,7 +374,7 @@ class NetTransport(
         if (stopped) return false
         val existing = linksById[link.peer]
         if (existing != null && !existing.closed) {
-            val simultaneous = System.currentTimeMillis() - existing.establishedAtMs < SIMULTANEOUS_WINDOW_MS &&
+            val simultaneous = System.nanoTime() - existing.establishedAtNanos < SIMULTANEOUS_WINDOW_MS * 1_000_000L &&
                 existing.outgoing != link.outgoing
             if (simultaneous) {
                 // Both sides dialled at once: keep the connection initiated by the smaller node id. Both ends compute
@@ -524,7 +524,7 @@ class NetTransport(
         val control: RecordChannel,
     ) {
         val gen = generation.incrementAndGet()
-        val establishedAtMs = System.currentTimeMillis()
+        val establishedAtNanos = System.nanoTime()
         @Volatile var closed = false
         @Volatile var lastRxNanos = System.nanoTime()
         @Volatile var udpVerified = false

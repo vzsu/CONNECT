@@ -1,5 +1,6 @@
 package dev.connect.core.session.caps
 
+import dev.connect.core.time.WallClock
 import dev.connect.core.envelope.NodeId
 import dev.connect.core.storage.Db
 import kotlinx.serialization.Serializable
@@ -26,7 +27,7 @@ fun interface AdminKeyResolver {
 class GrantChecker(
     private val store: GrantStore,
     private val admins: AdminKeyResolver,
-    private val nowMs: () -> Long = System::currentTimeMillis,
+    private val nowMs: () -> Long = WallClock::nowMs,
 ) {
     private val verified = ConcurrentHashMap<String, Boolean>() // grant id+sig → verified, avoids Ed25519 per message
 
@@ -63,7 +64,7 @@ data class AuditEntry(
  * Append-only audit log. Never logs payload contents. Realtime traffic is aggregated: one row per (peer, cap,
  * decision) per minute with a count, otherwise cursor movement would write 60 000 rows a minute.
  */
-class AuditLog(private val db: Db, private val maxRows: Int = 100_000, private val nowMs: () -> Long = System::currentTimeMillis) {
+class AuditLog(private val db: Db, private val maxRows: Int = 100_000, private val nowMs: () -> Long = WallClock::nowMs) {
     private class Agg(var minute: Long, var count: Int, var type: String)
     private val aggregates = ConcurrentHashMap<String, Agg>()
     private var writesSinceTrim = 0

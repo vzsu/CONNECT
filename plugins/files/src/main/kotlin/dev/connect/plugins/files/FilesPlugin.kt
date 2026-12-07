@@ -1,5 +1,6 @@
 package dev.connect.plugins.files
 
+import dev.connect.core.time.WallClock
 import dev.connect.core.envelope.Envelope
 import dev.connect.core.envelope.NodeId
 import dev.connect.core.envelope.PluginDecl
@@ -7,6 +8,7 @@ import dev.connect.core.envelope.StreamClass
 import dev.connect.core.envelope.Ulid
 import dev.connect.core.envelope.Wire
 import dev.connect.core.envelope.Hex
+import dev.connect.core.plugin.CapabilityDenied
 import dev.connect.core.plugin.DownReason
 import dev.connect.core.plugin.PeerHandle
 import dev.connect.core.plugin.Plugin
@@ -66,6 +68,8 @@ class FilesPlugin(
     // ------------------------------------------------------------------ sender state
     private class Outgoing(val id: String, val peer: NodeId, var state: TransferState) {
         val reply = Channel<Any>(Channel.UNLIMITED) // Accept / Reject / Have / Verify / Cancel / Pause from the receiver
+        /** Stopped because `file.recv` over the peer was revoked; resumes by itself if it is granted again. */
+        @Volatile var revoked = false
         @Volatile var bytes = 0L
         @Volatile var rate = 0L
         @Volatile var userPaused = false
@@ -83,7 +87,7 @@ class FilesPlugin(
         var hashChunk = -1
         var hashNext = 0L
         var sinceSave = 0
-        var lastSave = System.currentTimeMillis()
+        var lastSave = System.nanoTime() // monotonic: a wall-clock jump must not stall manifest saves
         var lastProgress = 0L
         var lastProgressBytes = 0L
         var rate = 0L
@@ -116,6 +120,28 @@ class FilesPlugin(
     }
 
     override suspend fun onPeerUp(peer: PeerHandle) { startWorker(peer.id) }
+
+    override suspend fun onCapsChanged(peer: PeerHandle) {
+        val maySend = RECV in peer.ourCaps
+        outgoing.values.filter { it.peer == peer.id && !it.state.terminal }.forEach { o ->
+            when {
+                !maySend && o.state != TransferState.PAUSED -> stopRevoked(o)
+                maySend && o.revoked -> { ctx.log.info("file.recv over ${peer.displayName} granted again — resuming ${o.id}"); o.revoked = false; resume(o.id) }
+            }
+        }
+        if (RECV !in peer.caps) {
+            incoming.values.filter { it.peer == peer.id && it.state == TransferState.ACTIVE }.forEach { inc ->
+                inc.lock.withLock { closePart(inc, save = true); inc.state = TransferState.WAITING; inc.error = PERMISSION_REMOVED; saveManifest(inc) }
+                emitState(viewOf(inc))
+            }
+        }
+    }
+
+    private fun stopRevoked(o: Outgoing) {
+        o.revoked = true; o.userPaused = true
+        o.reply.trySend(Pause(o.id)) // wakes a sendChunks loop at its next piece
+        setOutState(o, TransferState.PAUSED, PERMISSION_REMOVED)
+    }
 
     override suspend fun onPeerDown(peer: NodeId, reason: DownReason) {
         workers.remove(peer)?.cancel()
@@ -164,7 +190,7 @@ class FilesPlugin(
         require(ctx.isPaired(to)) { "not a paired device: $to" }
         val src = sources.resolve(ref) ?: throw IllegalArgumentException("no such file: $ref")
         val id = Ulid.next()
-        val now = System.currentTimeMillis()
+        val now = WallClock.nowMs()
         db.exec("INSERT INTO outgoing(transfer_id, peer, source_ref, name, size, mtime, state, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
             id, to, src.ref, src.name, src.size, src.modifiedAt, TransferState.QUEUED.name, now, now)
         outgoing[id] = Outgoing(id, to, TransferState.QUEUED)
@@ -180,8 +206,16 @@ class FilesPlugin(
         incoming[id]?.let { i -> i.lock.withLock { closePart(i, true); i.state = TransferState.PAUSED; saveManifest(i) }; sendTo(i.peer, PAUSE, Pause(id)); emitState(viewOf(i)) }
     }
 
+    /** Resume a paused transfer, or retry a FAILED one (disk was full, folder re-picked) from what the receiver holds. */
     suspend fun resume(id: String) {
-        outgoing[id]?.let { o -> o.userPaused = false; setOutState(o, TransferState.QUEUED); wake[o.peer]?.trySend(Unit); startWorker(o.peer) }
+        val row = db.one("SELECT peer, state FROM outgoing WHERE transfer_id=?", id) { it.str(0)!! to TransferState.valueOf(it.str(1)!!) }
+        if (row != null && row.second != TransferState.CANCELLED && row.second != TransferState.COMPLETE) {
+            val o = outgoing.getOrPut(id) { Outgoing(id, row.first, row.second) }
+            o.userPaused = false; o.cancelled = false; o.revoked = false
+            setOutState(o, TransferState.QUEUED)
+            wake[o.peer]?.trySend(Unit)
+            if (ctx.peers().any { it.id == o.peer }) startWorker(o.peer)
+        }
         incoming[id]?.let { i -> if (i.state == TransferState.PAUSED) { i.state = TransferState.WAITING; saveManifest(i); emitState(viewOf(i)) } }
     }
 
@@ -209,6 +243,10 @@ class FilesPlugin(
                     runOutgoing(next, peer)
                 } catch (c: CancellationException) {
                     throw c
+                } catch (e: CapabilityDenied) {
+                    // file-transfer.md "Capability revoked mid-transfer": stop, keep the manifest, say so.
+                    ctx.log.info("send $next stopped: ${e.message}")
+                    outgoing[next]?.let { stopRevoked(it) }
                 } catch (e: Exception) {
                     ctx.log.warn("send $next failed: ${e.message}", e)
                     outgoing[next]?.let { failOut(it, e.message ?: e.toString()) }
@@ -319,7 +357,7 @@ class FilesPlugin(
 
     private fun setOutState(o: Outgoing, s: TransferState, error: String? = null) {
         o.state = s
-        db.exec("UPDATE outgoing SET state=?, error=?, updated_at=? WHERE transfer_id=?", s.name, error, System.currentTimeMillis(), o.id)
+        db.exec("UPDATE outgoing SET state=?, error=?, updated_at=? WHERE transfer_id=?", s.name, error, WallClock.nowMs(), o.id)
         db.one("SELECT name, size, created_at FROM outgoing WHERE transfer_id=?", o.id) { Triple(it.str(0)!!, it.long(1)!!, it.long(2)!!) }?.let {
             emitState(TransferView(o.id, Direction.OUT, o.peer, it.first, it.second, o.bytes, s, o.rate, error, createdAt = it.third))
         }
@@ -358,7 +396,9 @@ class FilesPlugin(
         if (existing != null) {
             if (existing.peer != peer) { sendTo(peer, REJECT, Reject(id, "transfer id collision")); return }
             when (existing.state) {
-                TransferState.ACTIVE -> { sendTo(peer, REJECT, Reject(id, "Already transferring")); return }
+                // The sender offers an id again only once its previous attempt ended (timeout, revoked cap, a
+                // dropped stream we haven't noticed yet). Rejecting would strand a transfer we hold most of.
+                TransferState.ACTIVE -> ctx.log.info("re-offer of $id while active — resuming from the manifest")
                 TransferState.COMPLETE -> { sendTo(peer, ACCEPT, Accept(id)); sendTo(peer, HAVE, Have(id, fullBitmap(offer.chunks))); return }
                 TransferState.CANCELLED, TransferState.REJECTED -> { sendTo(peer, REJECT, Reject(id, "cancelled")); return }
                 TransferState.PAUSED -> { sendTo(peer, REJECT, Reject(id, "paused by receiver")); return }
@@ -458,9 +498,13 @@ class FilesPlugin(
             try {
                 part.write(h.offset, payload, 2 + hl, h.length)
             } catch (e: java.io.IOException) {
-                inc.state = TransferState.FAILED; inc.error = "Write failed: ${e.message}"
+                // file-transfer.md "Disk full": FAILED, `.part` kept (chunks already verified stay valid for a retry).
+                inc.state = TransferState.FAILED
+                inc.error = if (isNoSpace(e)) "Not enough space — ${human(o.size - inc.bytesHeld())} needed" else "Write failed: ${e.message}"
+                runCatching { part.force() }
                 saveManifest(inc); closePart(inc, false)
-                sendTo(peer, CANCEL, Cancel(inc.id, inc.error!!))
+                ctx.events.emit("files.failed", buildJsonObject { put("transferId", inc.id); put("peer", peer); put("error", inc.error!!) })
+                sendTo(peer, CANCEL, Cancel(inc.id, inc.error!!, failed = true))
                 emitState(viewOf(inc)); return
             }
             // Incremental chunk hash: pieces of one chunk arrive in order on the ordered bulk stream.
@@ -474,8 +518,8 @@ class FilesPlugin(
                     else ctx.log.warn("chunk ${h.index} of ${inc.id} failed its hash — will be re-requested")
                     inc.hasher = null; inc.hashChunk = -1
                     inc.sinceSave++
-                    val now = System.currentTimeMillis()
-                    if (inc.sinceSave >= SAVE_EVERY_CHUNKS || now - inc.lastSave >= SAVE_EVERY_MS) {
+                    val now = System.nanoTime()
+                    if (inc.sinceSave >= SAVE_EVERY_CHUNKS || now - inc.lastSave >= SAVE_EVERY_MS * 1_000_000L) {
                         part.force() // data reaches the disk BEFORE the manifest claims it
                         saveManifest(inc); inc.sinceSave = 0; inc.lastSave = now
                     }
@@ -537,7 +581,10 @@ class FilesPlugin(
     }
 
     private suspend fun onCancel(peer: NodeId, c: Cancel) {
-        outgoing[c.transferId]?.takeIf { it.peer == peer }?.let { o -> o.cancelled = true; o.reply.trySend(c); setOutState(o, TransferState.CANCELLED, c.reason) }
+        outgoing[c.transferId]?.takeIf { it.peer == peer }?.let { o ->
+            o.cancelled = true; o.reply.trySend(c)
+            setOutState(o, if (c.failed) TransferState.FAILED else TransferState.CANCELLED, c.reason)
+        }
         (incoming[c.transferId] ?: loadIncoming(c.transferId))?.takeIf { it.peer == peer && !it.state.terminal }?.let { i ->
             i.lock.withLock { closePart(i, false); i.partRef?.let { dest.deletePart(it) }; i.state = TransferState.CANCELLED; i.error = c.reason; saveManifest(i) }
             emitState(viewOf(i))
@@ -563,12 +610,12 @@ class FilesPlugin(
     private fun insertManifest(inc: Incoming) {
         db.exec("INSERT OR REPLACE INTO incoming(transfer_id, peer, offer, part_ref, received, started_at, last_activity_at, state, final_ref, error) VALUES (?,?,?,?,?,?,?,?,?,?)",
             inc.id, inc.peer, Wire.encodeBody(FileOffer.serializer(), inc.offer), inc.partRef, inc.received.toByteArray(),
-            System.currentTimeMillis(), System.currentTimeMillis(), inc.state.name, inc.finalRef, inc.error)
+            WallClock.nowMs(), WallClock.nowMs(), inc.state.name, inc.finalRef, inc.error)
     }
 
     private fun saveManifest(inc: Incoming) {
         db.exec("UPDATE incoming SET part_ref=?, received=?, last_activity_at=?, state=?, final_ref=?, error=? WHERE transfer_id=?",
-            inc.partRef, inc.received.toByteArray(), System.currentTimeMillis(), inc.state.name, inc.finalRef, inc.error, inc.id)
+            inc.partRef, inc.received.toByteArray(), WallClock.nowMs(), inc.state.name, inc.finalRef, inc.error, inc.id)
     }
 
     private fun loadIncoming(id: String): Incoming? = db.one(
@@ -581,7 +628,7 @@ class FilesPlugin(
 
     /** Incomplete manifests idle for 7 days are swept and their `.part` deleted (file-transfer.md "Persistence"). */
     private fun sweepStale() {
-        val cutoff = System.currentTimeMillis() - ctx.config.long("stale_days", 7) * 86_400_000L
+        val cutoff = WallClock.nowMs() - ctx.config.long("stale_days", 7) * 86_400_000L
         db.query("SELECT transfer_id, part_ref FROM incoming WHERE state IN (?,?) AND last_activity_at < ?",
             TransferState.WAITING.name, TransferState.PAUSED.name, cutoff) { it.str(0)!! to it.str(1) }.forEach { (id, ref) ->
             ref?.let { dest.deletePart(it) }
@@ -638,6 +685,8 @@ class FilesPlugin(
         const val VERIFY = "file.verify"; const val CANCEL = "file.cancel"; const val PAUSE = "file.pause"
         val TYPES = listOf(OFFER, ACCEPT, REJECT, HAVE, CHUNK, DONE, VERIFY, CANCEL, PAUSE)
         const val RECV = "file.recv"; const val SEND = "file.send"
+        /** file-transfer.md "Failure modes" — what the user sees when the cap goes away mid-transfer. */
+        const val PERMISSION_REMOVED = "Permission removed"
         const val PIECE = 256 * 1024
         const val SAVE_EVERY_CHUNKS = 32
         const val SAVE_EVERY_MS = 2_000L
@@ -645,6 +694,12 @@ class FilesPlugin(
         const val PROGRESS_INTERVAL_NS = 250_000_000L // ≤ 4 progress events per second per transfer
         const val ACCEPT_TIMEOUT_MS = 120_000L
         const val VERIFY_TIMEOUT_MS = 600_000L
+
+        /** ENOSPC from a desktop file, a SAF document (ErrnoException) or Windows ("not enough space on the disk"). */
+        fun isNoSpace(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(5).any { t ->
+            val m = t.message?.lowercase() ?: return@any false
+            "no space left" in m || "enospc" in m || "not enough space" in m || "disk full" in m
+        }
 
         fun human(b: Long): String = when {
             b >= 1L shl 30 -> "%.1f GB".format(b / (1L shl 30).toDouble())

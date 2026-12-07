@@ -1,5 +1,6 @@
 package dev.connect.core.session.clock
 
+import dev.connect.core.time.WallClock
 import dev.connect.core.envelope.NodeId
 import kotlinx.serialization.Serializable
 import java.util.concurrent.ConcurrentHashMap
@@ -45,7 +46,7 @@ data class ClockStatus(
  */
 class ClockService(
     private val monotonicNanos: () -> Long = System::nanoTime,
-    wallMillisAtStart: Long = System.currentTimeMillis(),
+    wallMillisAtStart: Long = WallClock.nowMs(),
 ) : SyncedClock {
     private val startNanos = monotonicNanos()
     private val epochMicrosAtStart = wallMillisAtStart * 1000

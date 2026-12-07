@@ -34,7 +34,9 @@ import kotlin.random.Random
  * 09-testing/network-chaos.md).
  *
  * - Loss applies to REALTIME (unreliable) traffic only. Reliable classes model a retransmission as one extra RTT.
- * - Reorder applies to REALTIME and BULK; CONTROL is a single ordered stream and is never reordered.
+ * - Reorder applies to REALTIME and BULK. A reordered datagram arrives late and out of order. BULK is a TCP-style byte
+ *   stream: the stack reassembles it, so a reordered segment shows up as head-of-line delay for everything behind it,
+ *   never as bytes out of order. CONTROL is never reordered.
  * - [bandwidthBps] models serialization delay through a single shared FIFO — this is what makes bufferbloat
  *   observable. [socketBufferBytes] is how much unpaced bulk may pile into that queue (the kernel buffer).
  */
@@ -47,6 +49,21 @@ data class LinkProfile(
     val socketBufferBytes: Int = 2 * 1024 * 1024,
     val datagrams: Boolean = true,
 )
+
+/**
+ * 09-testing/network-chaos.md "Named profiles — use these rather than ad-hoc numbers", in [LinkProfile] terms.
+ * Not modelled: `duplicateRate` (the transport has no path that duplicates a reliable frame).
+ */
+object LinkProfiles {
+    val PERFECT = LinkProfile()
+    val GOOD_WIFI = LinkProfile(meanLatencyMs = 5.0, jitterMs = 2.0, lossRate = 0.001, bandwidthBps = 300_000_000)
+    val TYPICAL_WIFI = LinkProfile(meanLatencyMs = 15.0, jitterMs = 8.0, lossRate = 0.01, bandwidthBps = 100_000_000)
+    val BAD_WIFI = LinkProfile(meanLatencyMs = 45.0, jitterMs = 35.0, lossRate = 0.05, reorderRate = 0.02, bandwidthBps = 20_000_000)
+    val CONGESTED = LinkProfile(meanLatencyMs = 80.0, jitterMs = 60.0, lossRate = 0.08, bandwidthBps = 5_000_000)
+    /** ASYMMETRIC is two directions: pass [ASYMMETRIC_UP] for the device's uplink and [ASYMMETRIC_DOWN] for the reverse. */
+    val ASYMMETRIC_UP = LinkProfile(meanLatencyMs = 15.0, jitterMs = 8.0, lossRate = 0.01, bandwidthBps = 1_000_000)
+    val ASYMMETRIC_DOWN = LinkProfile(meanLatencyMs = 15.0, jitterMs = 8.0, lossRate = 0.01, bandwidthBps = 100_000_000)
+}
 
 /**
  * An in-process network of nodes. `join()` gives each node a [LoopbackTransport]; `connect()` links two of them.
@@ -97,6 +114,8 @@ internal class SimLink(
     private val seq = AtomicLong()
     private var linkFreeAt = System.nanoTime()
     private var lastControlAt = 0L
+    private var lastBulkAt = 0L
+    private var lastRealtimeAt = 0L
     private val lock = Object()
     @Volatile private var open = true
     private val bulkDecoder = FrameDecoder()
@@ -135,11 +154,16 @@ internal class SimLink(
                 linkFreeAt = start + size * 8L * 1_000_000_000L / bw
                 departs = linkFreeAt
             }
+            // Jitter is queueing variation at a FIFO bottleneck: it spreads arrivals but keeps their order. Only
+            // [LinkProfile.reorderRate] overtakes — a held-back datagram, or head-of-line delay on the bulk stream.
             var at = departs + latencyNanos()
-            if (cls != StreamClass.CONTROL && p.reorderRate > 0 && rnd.nextDouble() < p.reorderRate) {
-                at += (p.meanLatencyMs * 1_000_000 + 2_000_000).toLong()
+            val reordered = cls != StreamClass.CONTROL && p.reorderRate > 0 && rnd.nextDouble() < p.reorderRate
+            if (reordered) at += (p.meanLatencyMs * 1_000_000 + 2_000_000).toLong()
+            when (cls) {
+                StreamClass.CONTROL -> { at = maxOf(at, lastControlAt + 1); lastControlAt = at }
+                StreamClass.BULK -> { at = maxOf(at, lastBulkAt + 1); lastBulkAt = at }
+                StreamClass.REALTIME -> if (!reordered) { at = maxOf(at, lastRealtimeAt + 1); lastRealtimeAt = at }
             }
-            if (cls == StreamClass.CONTROL) { at = maxOf(at, lastControlAt + 1); lastControlAt = at }
             queue.add(Pkt(at, seq.incrementAndGet(), deliver))
         }
     }

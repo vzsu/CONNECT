@@ -1,5 +1,6 @@
 package dev.connect.daemon
 
+import dev.connect.core.time.WallClock
 import dev.connect.core.config.Config
 import dev.connect.core.discovery.Discovery
 import dev.connect.core.discovery.NoDiscovery
@@ -60,7 +61,7 @@ class Daemon(val options: DaemonOptions) {
         displayNameDefault = options.displayNameDefault, mac = options.mac,
     )
     val api = ApiServer(this, options.home, options.apiPort ?: config.node.int("api_port", dev.connect.api.model.ApiPaths.DEFAULT_PORT))
-    val startedAt = System.currentTimeMillis()
+    val startedAt = WallClock.nowMs()
     /** Daemon-level background work (not tied to a plugin or the node). */
     val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
 

@@ -1,5 +1,6 @@
 package dev.connect.core.discovery
 
+import dev.connect.core.time.WallClock
 import dev.connect.core.envelope.NodeId
 import dev.connect.core.envelope.Platform
 import dev.connect.core.transport.PeerAddress
@@ -17,7 +18,7 @@ data class DiscoveredPeer(
     val address: PeerAddress,
     val features: String = "",
     val via: Rung = Rung.MDNS,
-    val seenAtMs: Long = System.currentTimeMillis(),
+    val seenAtMs: Long = WallClock.nowMs(),
 )
 
 /**

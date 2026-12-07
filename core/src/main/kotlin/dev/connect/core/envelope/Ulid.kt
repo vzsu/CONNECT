@@ -1,10 +1,11 @@
 package dev.connect.core.envelope
 
+import dev.connect.core.time.WallClock
 import java.security.SecureRandom
 
 /**
  * ULID — 26 chars, Crockford base32, sortable by creation time (message-envelope.md "id").
- * Monotonic within the same millisecond.
+ * Monotonic within the same millisecond, and across a wall clock that steps backwards.
  */
 object Ulid {
     private const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -13,7 +14,9 @@ object Ulid {
     private val lastRand = ByteArray(10)
 
     @Synchronized
-    fun next(nowMs: Long = System.currentTimeMillis()): String {
+    fun next(wallMs: Long = WallClock.nowMs()): String {
+        // A wall clock that steps back must not make newer ids sort first: hold the last timestamp until it catches up.
+        val nowMs = maxOf(wallMs, lastMs)
         if (nowMs == lastMs) {
             // increment the 80-bit random part for monotonicity
             var i = 9

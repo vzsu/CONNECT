@@ -1,5 +1,6 @@
 package dev.connect.core.node
 
+import dev.connect.core.time.WallClock
 import dev.connect.core.config.Config
 import dev.connect.core.discovery.Announcement
 import dev.connect.core.discovery.Backoff
@@ -268,7 +269,7 @@ class Node(
         clockJobs.remove(peer)?.cancel()
         awaitingGrants.remove(peer)?.cancel()
         host.onPeerDown(peer, DownReason.CLOSED)
-        peers.update(peer) { it.copy(lastSeen = System.currentTimeMillis()) }
+        peers.update(peer) { it.copy(lastSeen = WallClock.nowMs()) }
         events.emit("session.down", buildJsonObject { put("peer", peer); put("name", had.hello.displayName) })
         log.info("session down: ${had.hello.displayName}")
         if (peers.get(peer)?.needsRepair == false) startDialer(peer)
@@ -293,7 +294,7 @@ class Node(
             peers.put(rec.copy(needsRepair = true)); transport.disconnect(peer, "admin key changed"); return
         }
         peers.put(rec.copy(displayName = hello.displayName, adminKey = rec.adminKey ?: hello.adminKey, isAdmin = hello.isAdmin,
-            mac = hello.mac ?: rec.mac, lastSeen = System.currentTimeMillis()))
+            mac = hello.mac ?: rec.mac, lastSeen = WallClock.nowMs()))
         val gen = transport.linkGeneration(peer)
         val existing = sessions[peer]
         if (existing != null && existing.linkGen == gen) {
@@ -306,7 +307,7 @@ class Node(
             clockJobs.remove(peer)?.cancel()
             host.onPeerDown(peer, DownReason.CLOSED)
         }
-        val info = SessionInfo(Ulid.next(), System.currentTimeMillis(), common, hello.plugins.map { it.id }.toSet())
+        val info = SessionInfo(Ulid.next(), WallClock.nowMs(), common, hello.plugins.map { it.id }.toSet())
         sessions[peer] = LiveSession(hello, info, gen)
         if (!hello.reply) sendHello(peer, reply = true)
         dialers.remove(peer)?.cancel()
@@ -469,7 +470,7 @@ class Node(
         override fun onPaired(info: PairingInfo, address: PeerAddress) = completePairing(info, address)
 
         override fun onConnected(nodeId: NodeId, address: PeerAddress) {
-            peers.update(nodeId) { it.copy(lastAddress = address, lastSeen = System.currentTimeMillis()) }
+            peers.update(nodeId) { it.copy(lastAddress = address, lastSeen = WallClock.nowMs()) }
         }
     }
 
@@ -524,7 +525,7 @@ class Node(
         }
         val peerAdminKey = if (info.isAdmin) info.adminKey else (info.adminKey ?: if (isAdmin) adminKey?.publicKey else null)
         peers.put(PeerRecord(info.nodeId, info.staticKey, info.displayName, info.platform, peerAdminKey, info.isAdmin, address, null,
-            System.currentTimeMillis(), System.currentTimeMillis(), needsRepair = false))
+            WallClock.nowMs(), WallClock.nowMs(), needsRepair = false))
         if (isAdmin) issueDefaultGrants(info.nodeId)
         audit.record(info.nodeId, "session.pair", "session.pair", "ALLOW", "paired")
         log.info("paired with ${info.displayName} (${info.nodeId})")
@@ -566,13 +567,14 @@ class Node(
         require(Capability.isKnown(cap)) { "unknown capability $cap" }
         require(cap != Capability.ADMIN_GRANT.wire) { "admin.grant cannot be granted; transfer admin in person" }
         check(canIssueOver(obj)) { "this node cannot issue grants over $obj (admin only)" }
-        val now = System.currentTimeMillis()
+        val now = WallClock.nowMs()
         val g = Grant(Ulid.next(), subject, obj, cap, mode, now, expiresAtMs, selfId).signedWith(adminKey!!)
         grants.put(g)
         checker.invalidateCache()
         audit.record(subject, "cap.grant", cap, "ISSUED", "over $obj mode=$mode")
         listOf(subject, obj).filter { it != selfId && sessions.containsKey(it) }.forEach { sendCore(it, "cap.grant", Wire.body(g)) }
         events.emit("cap.changed", buildJsonObject { put("subject", subject); put("object", obj); put("cap", cap); put("mode", mode.name) })
+        capsChanged(subject, obj)
         return g
     }
 
@@ -580,10 +582,18 @@ class Node(
         check(canIssueOver(obj)) { "this node cannot revoke grants over $obj (admin only)" }
         grants.delete(subject, obj, cap)
         checker.invalidateCache()
-        val r = Revocation(subject, obj, cap, System.currentTimeMillis(), selfId).let { it.copy(signature = adminKey!!.sign(it.canonical())) }
+        val r = Revocation(subject, obj, cap, WallClock.nowMs(), selfId).let { it.copy(signature = adminKey!!.sign(it.canonical())) }
         audit.record(subject, "cap.revoke", cap, "REVOKED", "over $obj")
         listOf(subject, obj).filter { it != selfId && sessions.containsKey(it) }.forEach { sendCore(it, "cap.revoke", Wire.body(r)) }
         events.emit("cap.revoked", buildJsonObject { put("subject", subject); put("object", obj); put("cap", cap) })
+        capsChanged(subject, obj)
+    }
+
+    /** Tell plugins about a grant change that involves a connected peer, so in-flight work stops (or restarts) cleanly. */
+    private fun capsChanged(vararg ids: NodeId) {
+        val affected = ids.filter { it != selfId && sessions.containsKey(it) }.distinct()
+        if (affected.isEmpty()) return
+        scope.launch { affected.forEach { id -> handle(id)?.let { host.onCapsChanged(it) } } }
     }
 
     private suspend fun syncGrantsTo(peer: NodeId) {
@@ -615,12 +625,14 @@ class Node(
         if (valid.size != list.size) log.warn("cap.sync from $peer: ${list.size - valid.size} grants failed verification")
         events.emit("cap.changed", buildJsonObject { put("from", peer); put("count", valid.size) })
         releasePeerUp(peer)
+        capsChanged(*sessions.keys.toTypedArray())
     }
 
     private fun onCapGrant(peer: NodeId, g: Grant) {
         if (!verifiedFromPeer(peer, g)) { log.warn("rejected unverifiable grant from $peer"); return }
         grants.put(g); checker.invalidateCache()
         events.emit("cap.changed", buildJsonObject { put("subject", g.subject); put("object", g.obj); put("cap", g.cap); put("mode", g.mode.name) })
+        capsChanged(g.subject, g.obj)
     }
 
     private fun onCapRevoke(peer: NodeId, r: Revocation) {
@@ -629,13 +641,16 @@ class Node(
         if (!rec.isAdmin || !SigningKey.verify(key, r.canonical(), r.signature)) { log.warn("rejected unverifiable revocation from $peer"); return }
         grants.delete(r.subject, r.obj, r.cap); checker.invalidateCache()
         events.emit("cap.revoked", buildJsonObject { put("subject", r.subject); put("object", r.obj); put("cap", r.cap) })
+        capsChanged(r.subject, r.obj)
     }
 
     /** Guest access sweep (FR-2.4). Expiry is also checked at use time; this just tidies and notifies UIs. */
     fun sweepExpired() {
-        grants.expired(System.currentTimeMillis()).forEach { g ->
+        grants.expired(WallClock.nowMs()).forEach { g ->
             grants.deleteById(g.id)
+            checker.invalidateCache()
             events.emit("cap.revoked", buildJsonObject { put("subject", g.subject); put("object", g.obj); put("cap", g.cap); put("reason", "expired") })
+            capsChanged(g.subject, g.obj)
         }
     }
 
@@ -660,7 +675,7 @@ class Node(
     // ------------------------------------------------------------------ prompts
 
     private suspend fun askUser(peer: NodeId, cap: String, detail: String?): Boolean {
-        val p = PendingPrompt(Ulid.next(), peer, peers.get(peer)?.displayName ?: peer, cap, detail, System.currentTimeMillis())
+        val p = PendingPrompt(Ulid.next(), peer, peers.get(peer)?.displayName ?: peer, cap, detail, WallClock.nowMs())
         val d = CompletableDeferred<Boolean>()
         prompts[p.id] = p to d
         events.emit("cap.prompt", buildJsonObject {
@@ -679,7 +694,7 @@ class Node(
         val id = Ulid.next()
         val d = CompletableDeferred<Boolean>()
         prompts[id] = PendingPrompt(id, data["peer"]?.let { (it as? JsonPrimitive)?.content } ?: "", "", topic, data.toString(),
-            System.currentTimeMillis()) to d
+            WallClock.nowMs()) to d
         events.emit(topic, JsonObject(data + ("promptId" to JsonPrimitive(id))))
         val answer = withTimeoutOrNull(PROMPT_TIMEOUT_MS) { d.await() } ?: false
         prompts.remove(id)

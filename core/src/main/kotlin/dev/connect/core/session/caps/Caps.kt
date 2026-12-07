@@ -1,5 +1,6 @@
 package dev.connect.core.session.caps
 
+import dev.connect.core.time.WallClock
 import dev.connect.core.envelope.NodeId
 import dev.connect.core.envelope.Ulid
 import dev.connect.core.session.crypto.SigningKey
@@ -107,7 +108,7 @@ data class Grant(
 
     companion object {
         fun issue(subject: NodeId, obj: NodeId, cap: String, mode: GrantMode, issuedBy: NodeId, key: SigningKey,
-                  nowMs: Long = System.currentTimeMillis(), ttlMs: Long? = null) =
+                  nowMs: Long = WallClock.nowMs(), ttlMs: Long? = null) =
             Grant(Ulid.next(), subject, obj, cap, mode, nowMs, ttlMs?.let { nowMs + it }, issuedBy).signedWith(key)
     }
 }

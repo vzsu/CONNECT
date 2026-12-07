@@ -161,6 +161,12 @@ class PluginHost(
         }
     }
 
+    suspend fun onCapsChanged(peer: PeerHandle) {
+        entries.values.forEach { e ->
+            if (e.health !is PluginHealth.Failed && peer.id in e.activePeers) guarded(e, "onCapsChanged") { e.plugin.onCapsChanged(peer) }
+        }
+    }
+
     /** Inbound — capability-model.md "The single enforcement point". */
     suspend fun dispatch(peerId: NodeId, env: Envelope) {
         val expected = typeToCapTable[env.type]
@@ -202,8 +208,8 @@ class PluginHost(
             GrantMode.ASK_ONCE -> {
                 // One prompt per logical operation: messages sharing a correlation id ride on one approval.
                 val key = env.corr?.let { "$peer|${env.cap}|$it" }
-                val now = System.currentTimeMillis()
-                opApprovals.entries.removeIf { now - it.value > 3_600_000 }
+                val now = System.nanoTime()
+                opApprovals.entries.removeIf { now - it.value > 3_600_000_000_000L }
                 if (key != null && opApprovals.containsKey(key)) return true
                 val ok = session.prompt(peer, env.cap, env.type)
                 if (ok && key != null) opApprovals[key] = now
@@ -248,9 +254,9 @@ class PluginHost(
         } catch (c: kotlinx.coroutines.CancellationException) {
             throw c
         } catch (t: Throwable) {
-            val now = System.currentTimeMillis()
+            val now = System.nanoTime() // monotonic: "3 failures in 60 s" must not depend on the wall clock
             e.failures.addLast(now)
-            while (e.failures.isNotEmpty() && now - e.failures.first() > 60_000) e.failures.removeFirst()
+            while (e.failures.isNotEmpty() && now - e.failures.first() > 60_000_000_000L) e.failures.removeFirst()
             log.warn("plugin ${e.plugin.decl.id} threw in $what (${e.failures.size} in 60s)", t)
             if (e.failures.size >= 3) fail(e, "${t::class.simpleName}: ${t.message}", t)
         }

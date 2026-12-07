@@ -122,23 +122,37 @@ class BulkPacer(
      *
      * Samples are min-filtered over the last few probes (LEDBAT's current-delay filter): a standing queue raises every
      * sample, radio jitter only some.
+     *
+     * **Jitter is not queueing.** The baseline is the minimum over 30 s, so on a jittery radio the recent minimum sits
+     * above it by an amount set by the jitter alone (±8 ms Wi-Fi jitter ≈ 10 ms with a 3-sample filter). Read as
+     * queueing, that drove the estimate to its floor on every jittery link — a typical home Wi-Fi moved files at
+     * 256 kbit/s (found by ChaosTest FLAKY_WIFI / BRIEF_DROP / SLOW_LINK). So the pacer tracks interarrival jitter the
+     * RFC 3550 way (mean |RTTᵢ − RTTᵢ₋₁|, which a standing queue barely moves) and, once it matters, widens the
+     * current-delay filter to [NOISY_WINDOW] samples and lifts the target to [JITTER_ALLOWANCE]× jitter. On a clean
+     * link nothing changes.
      */
     fun onLatencySample(rttMicros: Long, baselineMicros: Long) {
         if (baselineMicros <= 0) return
         synchronized(lock) {
+            if (lastRaw >= 0) jitterMicros += (kotlin.math.abs(rttMicros - lastRaw) - jitterMicros) / 16.0
+            lastRaw = rttMicros
+            val baseTarget = max(TARGET_QUEUE_MICROS, (baselineMicros * 0.35).toLong())
+            val noise = (jitterMicros * JITTER_ALLOWANCE).toLong()
+            val window = if (noise > baseTarget) NOISY_WINDOW else QUIET_WINDOW
+
             recent[recentIdx++ % recent.size] = rttMicros
-            val filled = minOf(recentIdx, recent.size)
+            val filled = minOf(recentIdx, window)
             var filtered = Long.MAX_VALUE
-            for (i in 0 until filled) filtered = minOf(filtered, recent[i])
+            for (k in 1..filled) filtered = minOf(filtered, recent[(recentIdx - k).mod(recent.size)])
             val inflation = filtered.toDouble() / baselineMicros
             val queueing = (filtered - baselineMicros).coerceAtLeast(0)
 
-            val target = max(TARGET_QUEUE_MICROS, (baselineMicros * 0.35).toLong())
+            val target = max(baseTarget, noise)
             val now = nanoTime()
             // Headroom moves at most once per [HEADROOM_SPACING_NANOS] so a 10 ms probe cadence can't compound it.
             if (now - lastHeadroomMove >= HEADROOM_SPACING_NANOS) {
                 when {
-                    inflation > 1.5 && queueing > HEADROOM_QUEUE_MICROS -> {
+                    inflation > 1.5 && queueing > max(HEADROOM_QUEUE_MICROS, noise) -> {
                         headroomFraction = (headroomFraction * 1.5).coerceAtMost(0.80); lastHeadroomMove = now
                     }
                     inflation < 1.1 || queueing < target -> {
@@ -161,7 +175,10 @@ class BulkPacer(
         }
     }
 
-    private val recent = LongArray(3)
+    /** RFC 3550 interarrival jitter of the probe RTTs, µs. */
+    @Volatile var jitterMicros: Double = 0.0; private set
+    private var lastRaw = -1L
+    private val recent = LongArray(NOISY_WINDOW)
     private var recentIdx = 0
     private var lastHeadroomMove = Long.MIN_VALUE / 2
 
@@ -172,6 +189,9 @@ class BulkPacer(
         const val GAIN_UP = 0.04
         const val GAIN_DOWN = 0.06
         const val HEADROOM_SPACING_NANOS = 25_000_000L
+        const val QUIET_WINDOW = 3
+        const val NOISY_WINDOW = 10
+        const val JITTER_ALLOWANCE = 1.5
     }
 }
 
