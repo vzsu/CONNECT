@@ -73,7 +73,8 @@ fun HomeScreen(state: StateSnapshot, controller: ConnectController, platform: Pl
         // --- Things to act on ---------------------------------------------------------------------------------
         state.prompts.forEach { p ->
             item("prompt-${p.id}") {
-                Banner(Glyphs.LOCK, "${p.peerName} asks for ${p.cap}${p.detail?.let { " — $it" } ?: ""}") {
+                val what = state.caps.capabilities.firstOrNull { it.cap == p.cap }?.description?.replaceFirstChar { it.lowercase() } ?: p.cap
+                Banner(Glyphs.LOCK, "${p.peerName} wants to $what${p.detail?.let { " — $it" } ?: ""}") {
                     ActionPill("Deny", { controller.act("prompt:${p.id}", "Couldn't answer") { answer(p.id, false) } }, compact = true)
                     ActionPill("Allow", { controller.act("prompt:${p.id}", "Couldn't answer") { answer(p.id, true) } }, compact = true)
                 }

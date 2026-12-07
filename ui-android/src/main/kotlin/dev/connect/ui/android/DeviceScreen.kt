@@ -57,7 +57,7 @@ fun DeviceScreen(id: String, state: StateSnapshot, controller: ConnectController
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(ConnectTokens.Space.l), verticalAlignment = Alignment.Bottom) {
-            StatBlock(d.batteryPct?.let { "$it" } ?: "—", if (d.charging == true) "Battery % +" else "Battery %", alert = model.batteryLow)
+            d.batteryPct?.let { pct -> StatBlock("$pct", if (d.charging == true) "Battery % +" else "Battery %", alert = model.batteryLow) }
             StatBlock(if (d.connected && d.rttMicros > 0) Format.micros(d.rttMicros).substringBefore(' ') else "—",
                 if (d.rttMicros in 1..999) "RTT µs" else "RTT ms", large = false)
         }
@@ -114,8 +114,8 @@ private fun CapabilityMatrix(state: StateSnapshot, peer: String, peerName: Strin
     Section("Capabilities${if (caps.canEdit) "" else " · set by your admin device"}") {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f))
-            Label("$peerName → here", Modifier.width(ConnectTokens.Size.tile))
-            Label("here → $peerName", Modifier.width(ConnectTokens.Size.tile))
+            Column(Modifier.width(ConnectTokens.Size.tile)) { Label(peerName); Label("→ this device") }
+            Column(Modifier.width(ConnectTokens.Size.tile)) { Label("This device"); Label("→ $peerName") }
         }
         HairlineDivider()
         caps.capabilities.forEach { info ->
