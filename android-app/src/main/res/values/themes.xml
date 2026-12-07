@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- No Material theme: every visible pixel is drawn by Compose from ui-tokens. This only paints the window. -->
+    <style name="Theme.Connect" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/connect_window</item>
+    </style>
+</resources>

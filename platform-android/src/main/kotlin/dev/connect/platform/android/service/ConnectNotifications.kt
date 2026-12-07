@@ -1,5 +1,8 @@
 package dev.connect.platform.android.service
 
+import androidx.core.content.ContextCompat
+import android.content.pm.PackageManager
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -72,11 +75,16 @@ class ConnectNotifications(private val context: Context) {
         return b.build()
     }
 
-    fun update(s: Status) = runCatching { nm.notify(ID_STATUS, status(s)) }
+    fun update(s: Status) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        runCatching { nm.notify(ID_STATUS, status(s)) }
+    }
 
     /** Something the user must act on now — opens the app on tap. */
-    fun request(key: String, title: String, text: String) = runCatching {
-        nm.notify(key, ID_REQUEST, NotificationCompat.Builder(context, CH_REQUESTS)
+    fun request(key: String, title: String, text: String) {
+        // Denied: the user sees the prompt next time they open CONNECT (the UI shows every pending request).
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        runCatching { nm.notify(key, ID_REQUEST, NotificationCompat.Builder(context, CH_REQUESTS)
             .setSmallIcon(R.drawable.ic_stat_connect)
             .setContentTitle(title).setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -84,7 +92,7 @@ class ConnectNotifications(private val context: Context) {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(openApp())
-            .build())
+            .build()) }
     }
 
     fun clearRequest(key: String) = runCatching { nm.cancel(key, ID_REQUEST) }

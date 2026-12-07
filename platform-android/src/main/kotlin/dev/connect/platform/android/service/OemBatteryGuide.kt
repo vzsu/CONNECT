@@ -1,5 +1,7 @@
 package dev.connect.platform.android.service
 
+import androidx.core.net.toUri
+import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -94,11 +96,15 @@ object OemBatteryGuide {
     fun isIgnoringBatteryOptimizations(context: Context): Boolean =
         context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
 
-    /** The AOSP exemption dialog; explain why before calling (the UI does). */
+    /**
+     * The AOSP exemption dialog; explain why before calling (the UI does). Play allows this for apps that must keep
+     * a connection to a companion device, which is exactly what CONNECT's foreground service does.
+     */
+    @SuppressLint("BatteryLife")
     fun batteryExemptionIntent(context: Context): Intent =
-        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri())
 
     /** Last resort when a vendor deep link does not resolve: the app's own settings page. */
     fun appDetailsIntent(context: Context): Intent =
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }

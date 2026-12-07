@@ -1,5 +1,7 @@
 package dev.connect.platform.android.storage
 
+import androidx.core.net.toUri
+import androidx.core.content.edit
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
@@ -74,15 +76,17 @@ class DestinationStore(private val context: Context) {
         context.contentResolver.takePersistableUriPermission(uri, flags)
         tree?.takeIf { it != uri }?.let { old -> runCatching { context.contentResolver.releasePersistableUriPermission(old, flags) } }
         val caps = probe(context.contentResolver, uri)
-        prefs.edit().putString(KEY_TREE, uri.toString()).putBoolean(KEY_RW, caps.randomAccess).putBoolean(KEY_RENAME, caps.rename)
-            .putBoolean(KEY_REPICK, false).apply()
+        prefs.edit {
+            putString(KEY_TREE, uri.toString()).putBoolean(KEY_RW, caps.randomAccess).putBoolean(KEY_RENAME, caps.rename)
+                .putBoolean(KEY_REPICK, false)
+        }
         _needsRepick.value = false
         return caps
     }
 
-    fun clear() { prefs.edit().remove(KEY_TREE).putBoolean(KEY_REPICK, false).apply(); _needsRepick.value = false }
+    fun clear() { prefs.edit { remove(KEY_TREE).putBoolean(KEY_REPICK, false) }; _needsRepick.value = false }
 
-    internal fun markRevoked() { prefs.edit().putBoolean(KEY_REPICK, true).apply(); _needsRepick.value = true }
+    internal fun markRevoked() { prefs.edit { putBoolean(KEY_REPICK, true) }; _needsRepick.value = true }
 
     fun description(): String = tree?.let { DocumentFile.fromTreeUri(context, it)?.name ?: it.toString() } ?: appDir.path
 
@@ -137,11 +141,11 @@ class AndroidDestination(private val context: Context, private val store: Destin
     }
 
     override fun reopenPart(ref: String): PartFile? =
-        if (isUri(ref)) guarded { if (DocumentFile.fromSingleUri(context, Uri.parse(ref))?.exists() == true) SafPart(cr, Uri.parse(ref)) else null }
+        if (isUri(ref)) guarded { if (DocumentFile.fromSingleUri(context, ref.toUri())?.exists() == true) SafPart(cr, ref.toUri()) else null }
         else localFor(ref).reopenPart(ref)
 
     override fun deletePart(ref: String) {
-        if (isUri(ref)) runCatching { DocumentsContract.deleteDocument(cr, Uri.parse(ref)) } else localFor(ref).deletePart(ref)
+        if (isUri(ref)) runCatching { DocumentsContract.deleteDocument(cr, ref.toUri()) } else localFor(ref).deletePart(ref)
     }
 
     override fun finalize(part: PartFile, name: String): String {
@@ -163,7 +167,7 @@ class AndroidDestination(private val context: Context, private val store: Destin
         return guarded {
             val dir = tree?.let(::treeDir) ?: throw DestinationUnavailable("No destination folder set")
             val finalName = unique(dir, safe)
-            val src = Uri.parse(part.ref)
+            val src = part.ref.toUri()
             val renamed = if (store.capabilities.rename) runCatching { DocumentsContract.renameDocument(cr, src, finalName) }.getOrNull() else null
             if (renamed != null) return@guarded renamed.toString()
             // Rename unsupported (or failed for this provider): copy, then drop the part.
@@ -175,7 +179,7 @@ class AndroidDestination(private val context: Context, private val store: Destin
     }
 
     override fun exists(ref: String, size: Long): Boolean =
-        if (isUri(ref)) runCatching { DocumentFile.fromSingleUri(context, Uri.parse(ref))?.let { it.exists() && it.length() == size } ?: false }.getOrDefault(false)
+        if (isUri(ref)) runCatching { DocumentFile.fromSingleUri(context, ref.toUri())?.let { it.exists() && it.length() == size } ?: false }.getOrDefault(false)
         else localFor(ref).exists(ref, size)
 
     override fun usableSpace(): Long? = if (store.tree == null) local(store.appDir).usableSpace() else null
@@ -241,7 +245,7 @@ class AndroidSources(private val context: Context) : SourceResolver {
     override fun resolve(ref: String): FileSource? {
         if (!ref.startsWith("content://")) return PathSources.resolve(ref.removePrefix("file://"))
         val cr = context.contentResolver
-        val uri = Uri.parse(ref)
+        val uri = ref.toUri()
         var name: String? = null
         var size = -1L
         var modified = 0L
