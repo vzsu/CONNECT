@@ -15,6 +15,7 @@ import dev.connect.core.plugin.PluginContext
 import dev.connect.core.session.crypto.Blake3Stream
 import dev.connect.core.storage.Db
 import dev.connect.core.time.WallClock
+import dev.connect.core.transport.PeerUnavailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -35,7 +36,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import dev.connect.core.transport.PeerUnavailable
 import java.nio.file.Path
 import java.util.BitSet
 import java.util.concurrent.ConcurrentHashMap

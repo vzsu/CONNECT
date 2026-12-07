@@ -19,13 +19,13 @@ import dev.connect.core.time.TimerResolutionProvider
  */
 class WindowsTimerResolution : TimerResolutionProvider {
     // JNA binds by method name, so these must be the exact Win32 export names.
-    @Suppress("FunctionNaming")
+    @Suppress("FunctionNaming", "ktlint:standard:function-naming")
     private interface Kernel32 : Library {
         fun GetCurrentProcess(): Pointer
         fun SetProcessInformation(process: Pointer, infoClass: Int, info: Pointer, size: Int): Boolean
     }
 
-    @Suppress("FunctionNaming")
+    @Suppress("FunctionNaming", "ktlint:standard:function-naming")
     private interface WinMM : Library {
         fun timeBeginPeriod(periodMs: Int): Int
     }

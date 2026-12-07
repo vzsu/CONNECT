@@ -197,7 +197,13 @@ dependencies {
     }
     detektCli("io.gitlab.arturbosch.detekt:detekt-cli:1.23.8")
 }
-val lintedKotlin = listOf("**/src/**/*.kt", "**/*.gradle.kts", "!**/build/**", "!third-party/**", "!CONNECT/**")
+// No "!CONNECT/**": the docs hold no Kotlin, and on Windows (case-insensitive) that negation also dropped every
+// dev/connect/... source file, so a local Windows lint passed what CI then failed.
+val lintedKotlin = listOf("**/src/**/*.kt", "**/*.gradle.kts", "!**/build/**", "!third-party/**")
+
+// Patterns go to ktlint on stdin, NUL-separated (its delimiter), never as arguments: the java launcher on Windows
+// expands wildcard arguments itself.
+fun JavaExec.ktlintPatterns() { standardInput = java.io.ByteArrayInputStream(lintedKotlin.joinToString("\u0000").toByteArray()) }
 
 val ktlintCheck by tasks.registering(JavaExec::class) {
     group = "verification"
@@ -205,7 +211,8 @@ val ktlintCheck by tasks.registering(JavaExec::class) {
     classpath = ktlintCli
     mainClass.set("com.pinterest.ktlint.Main")
     jvmArgs("--add-opens=java.base/java.lang=ALL-UNNAMED")
-    args(listOf("--relative") + lintedKotlin)
+    args("--relative", "--patterns-from-stdin")
+    ktlintPatterns()
 }
 tasks.register<JavaExec>("ktlintFormat") {
     group = "formatting"
@@ -213,7 +220,8 @@ tasks.register<JavaExec>("ktlintFormat") {
     classpath = ktlintCli
     mainClass.set("com.pinterest.ktlint.Main")
     jvmArgs("--add-opens=java.base/java.lang=ALL-UNNAMED")
-    args(listOf("--format", "--relative") + lintedKotlin)
+    args("--format", "--relative", "--patterns-from-stdin")
+    ktlintPatterns()
 }
 val detekt by tasks.registering(JavaExec::class) {
     group = "verification"
