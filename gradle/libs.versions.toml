@@ -20,6 +20,8 @@ documentfile = "1.1.0"
 lifecycle = "2.9.3"
 junit = "4.13.2"
 slf4j = "2.0.17"
+robolectric = "4.18.1"
+androidx-test-core = "1.6.1"
 
 [libraries]
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -62,6 +64,9 @@ lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-com
 lifecycle-service = { module = "androidx.lifecycle:lifecycle-service", version.ref = "lifecycle" }
 junit = { module = "junit:junit", version.ref = "junit" }
 slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+androidx-test-core = { module = "androidx.test:core", version.ref = "androidx-test-core" }
+work-testing = { module = "androidx.work:work-testing", version.ref = "work" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

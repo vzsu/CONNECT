@@ -27,6 +27,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    // Robolectric runs the real ConnectService (and the Android framework under it) on the JVM: see PhoneToPcTest.
+    testOptions { unitTests { isIncludeAndroidResources = true } }
     // Lint the whole Android stack from here: platform-android and ui-android have no app context of their own.
     lint {
         checkDependencies = true
@@ -51,4 +53,13 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.core.ktx)
     implementation(libs.lifecycle.runtime.compose)
+
+    testImplementation(kotlin("test"))
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.work.testing)
+    // The PC side of the test: the desktop daemon as it ships (JDBC SQLite), plus tempDir/eventually/sqliteIn.
+    testImplementation(project(":daemon"))
+    testImplementation(testFixtures(project(":core")))
 }

@@ -56,6 +56,8 @@ data class PluginContext(
     val peers: () -> List<PeerHandle>,
     /** Asks the local user (via UI/CLI) a yes/no question. False on timeout. */
     val ask: suspend (topic: String, data: JsonObject) -> Boolean,
+    /** True for a paired peer that doesn't need re-pairing, connected or not — work may be queued for it. */
+    val isPaired: (NodeId) -> Boolean = { true },
 )
 
 @Serializable

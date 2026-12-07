@@ -6,8 +6,11 @@ import android.os.Build
 import android.os.PowerManager
 import dev.connect.core.plugin.Logger
 
+/** What the service actually holds right now (diagnostics, and what the tests assert). */
+data class HeldLocks(val wifiLowLatency: Boolean = false, val wakeLock: Boolean = false)
+
 /** Applies a [LockPlan]. Every acquire and release is logged — the acceptance criterion is "verified by log inspection". */
-class Locks(context: Context, private val log: Logger) {
+class Locks(context: Context, private val log: Logger, private val onChange: (HeldLocks) -> Unit = {}) {
     private val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
     private val power = context.applicationContext.getSystemService(PowerManager::class.java)
     private var wifiLock: WifiManager.WifiLock? = null
@@ -32,6 +35,7 @@ class Locks(context: Context, private val log: Logger) {
             wakeLock?.release(); wakeLock = null
             log.info("lock: partial WakeLock released")
         }
+        onChange(HeldLocks(wifiLock?.isHeld == true, wakeLock?.isHeld == true))
     }
 
     fun releaseAll() = apply(LockPlan(wifiLowLatency = false, wakeLock = false, dataSyncType = false))

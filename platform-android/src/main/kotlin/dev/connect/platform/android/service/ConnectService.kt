@@ -73,7 +73,7 @@ class ConnectService : LifecycleService() {
         prefs = ServicePrefs(this)
         notifications = ConnectNotifications(this)
         enterForeground(dataSync = false)
-        locks = Locks(this, log)
+        locks = Locks(this, log) { _locks.value = it }
         destinations = DestinationStore(this)
         probe = AndroidFleetProbe(this, appVersion()).also { it.start() }
         lifecycleScope.launch { probe.ringing.collect { r -> status = status.copy(ringing = r); notifyStatus(force = true) } }
@@ -212,12 +212,21 @@ class ConnectService : LifecycleService() {
         val uris = buildList { intent.clipData?.let { c -> for (i in 0 until c.itemCount) c.getItemAt(i).uri?.let(::add) } }
         lifecycleScope.launch(Dispatchers.IO) {
             val files = waitForFiles() ?: run {
+                log.warn("send: daemon not running")
                 notifications.request("send", "Couldn't send", "CONNECT isn't running — open the app and try again.")
                 return@launch
             }
+            // Same rule as the API's device references: a node id, an id prefix, or an unambiguous name.
+            val peer = daemon?.node?.peers?.resolve(to)?.singleOrNull()?.nodeId ?: run {
+                log.warn("send: no single paired device matches '$to'")
+                notifications.request("send", "Couldn't send", "No paired device matches “$to”.")
+                return@launch
+            }
             uris.forEach { uri ->
-                runCatching { files.send(uri.toString(), to) }
-                    .onFailure { notifications.request("send-$uri", "Couldn't send a file", it.message ?: "Unknown error") }
+                runCatching { files.send(uri.toString(), peer) }.onFailure {
+                    log.warn("send $uri → $peer failed: ${it.message}")
+                    notifications.request("send-$uri", "Couldn't send a file", it.message ?: "Unknown error")
+                }
             }
             refresh()
         }
@@ -322,6 +331,10 @@ class ConnectService : LifecycleService() {
         private val _state = MutableStateFlow(State.STOPPED)
         /** For the app shell (not the API-driven UI): is the service up, paused, failed? */
         val state: StateFlow<State> = _state
+
+        private val _locks = MutableStateFlow(HeldLocks())
+        /** The Wi-Fi and wake locks currently held — diagnostics; follows LockPolicy as peers and transfers change. */
+        val locks: StateFlow<HeldLocks> = _locks
 
         /** The daemon's home: config.toml, api.token, api.port, keys/. The UI reads the API token from here. */
         fun home(context: Context): File = File(context.filesDir, "connect")

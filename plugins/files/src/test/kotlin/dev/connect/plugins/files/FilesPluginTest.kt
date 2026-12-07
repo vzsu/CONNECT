@@ -43,8 +43,8 @@ class FilesPluginTest {
         return Side(node, files, keys, dir, inbox)
     }
 
-    private suspend fun pair(net: LoopbackNetwork, a: Side, b: Side, profile: LinkProfile = LinkProfile()) {
-        a.node.start(); b.node.start()
+    private suspend fun pair(net: LoopbackNetwork, a: Side, b: Side, profile: LinkProfile = LinkProfile(), start: Boolean = true) {
+        if (start) { a.node.start(); b.node.start() }
         a.node.completePairing(b.node.pairingInfo(), PeerAddress("loopback", 1))
         b.node.completePairing(a.node.pairingInfo(), PeerAddress("loopback", 1))
         net.connect(a.node.selfId, b.node.selfId, profile)
@@ -116,6 +116,19 @@ class FilesPluginTest {
         awaitComplete(pc, again.transferId)
         val extra = pc.node.transport.stats().peers[phone.node.selfId]!!.bulkBytesSent - bulkBefore
         assertTrue(extra < 64 * 1024, "dedup sent $extra bulk bytes")
+    }
+
+    @Test fun `a send to a device that isn't paired is refused, not queued forever`() = runBlocking {
+        val net = LoopbackNetwork()
+        val pc = side(net, "pc", Platform.WINDOWS); val phone = side(net, "phone", Platform.ANDROID)
+        pc.node.start(); phone.node.start()
+        val src = randomFile(pc.dir.resolve("out"), "a.bin", 1024)
+        assertFailsWith<IllegalArgumentException> { pc.files.send(src.toString(), phone.node.selfId) }
+        assertFailsWith<IllegalArgumentException> { pc.files.send(src.toString(), "pc") }
+        assertTrue(pc.files.transfers().isEmpty(), "nothing queued")
+        pair(net, pc, phone, start = false)
+        val t = pc.files.send(src.toString(), phone.node.selfId)
+        awaitComplete(pc, t.transferId)
     }
 
     @Test fun `receiver killed mid-transfer resumes and the hash matches`() = runBlocking {

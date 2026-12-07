@@ -711,6 +711,7 @@ class Node(
             envelope = { type, cap, cls, payload, to, corr -> host.envelope(selfId, clock.nowMicros(), type, cap, cls, payload, to, corr) },
             peers = { sessions.keys.filter { host.isActiveFor(id, it) }.mapNotNull { handle(it) } },
             ask = ::askPlugin,
+            isPaired = { peer -> peers.get(peer)?.needsRepair == false },
         )
     }
 

@@ -37,7 +37,7 @@ dependencies {
     implementation(libs.core.ktx)
     implementation(libs.work.runtime)
     implementation(libs.documentfile)
-    implementation(libs.lifecycle.service)
+    api(libs.lifecycle.service) // ConnectService extends LifecycleService: part of this module's API
 
     testImplementation(kotlin("test"))
     testImplementation(libs.junit)

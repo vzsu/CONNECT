@@ -160,6 +160,8 @@ class FilesPlugin(
 
     /** Queue [ref] for [to]. Returns at once; the per-peer worker sends in queue order. */
     fun send(ref: String, to: NodeId): TransferView {
+        // An unknown id would sit QUEUED forever: no session for it will ever come up.
+        require(ctx.isPaired(to)) { "not a paired device: $to" }
         val src = sources.resolve(ref) ?: throw IllegalArgumentException("no such file: $ref")
         val id = Ulid.next()
         val now = System.currentTimeMillis()
