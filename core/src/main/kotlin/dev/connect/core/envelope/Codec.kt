@@ -17,6 +17,9 @@ object Wire {
         ignoreUnknownKeys = true
         preferCborLabelsOverNames = true
         encodeDefaults = false
+        // Every ByteArray (payloads, keys, hashes) is a CBOR byte string — never an array of small integers, which
+        // would nearly double bulk traffic.
+        alwaysUseByteString = true
     }
 
     fun encode(env: Envelope): ByteArray = cbor.encodeToByteArray(Envelope.serializer(), env)

@@ -62,6 +62,12 @@ class EnvelopeTest {
         assertEquals(null, Framing.read(input))
     }
 
+    @Test fun `payload bytes are carried as a CBOR byte string`() {
+        val payload = ByteArray(64 * 1024) { (it * 7).toByte() }
+        val size = Wire.encode(env(1, StreamClass.BULK, payload)).size
+        assertTrue(size < payload.size + 200, "64 KB payload encoded to $size B")
+    }
+
     @Test fun `envelope overhead stays small`() {
         val e = env(1, StreamClass.REALTIME, ByteArray(0)).copy(corr = null)
         val size = Wire.encode(e).size

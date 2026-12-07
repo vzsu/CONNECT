@@ -254,12 +254,13 @@ class NetTransport(
         try {
             val io = SocketHandshakeIo(s)
             val r = NoiseHandshake.xxInitiator(identity, io)
-            pairingAttempt(s, r, initiator = true, dialled = address)
+            pairingAttempt(s, io, r, initiator = true, dialled = address)
         } catch (e: Exception) { s.close(); throw e }
     }
 
-    private suspend fun pairingAttempt(s: Socket, r: HandshakeResult, initiator: Boolean, dialled: PeerAddress?): NetPairing {
-        val ch = RecordChannel(s, StreamCipher(r.sendKey("pair")), StreamCipher(r.recvKey("pair")))
+    private suspend fun pairingAttempt(s: Socket, io: SocketHandshakeIo, r: HandshakeResult, initiator: Boolean, dialled: PeerAddress?): NetPairing {
+        // Reuse the handshake's buffered streams: the peer's first record may already sit in their read-ahead buffer.
+        val ch = RecordChannel(s, StreamCipher(r.sendKey("pair")), StreamCipher(r.recvKey("pair")), io.input, io.output)
         ch.write(Wire.encodeBody(PairHello.serializer(), PairHello(hooks.localPairingInfo(), listenPort)))
         val theirs = Wire.decodeBody(PairHello.serializer(), ch.read() ?: throw HandshakeFailed("pairing peer closed"))
         if (theirs.info.nodeId != r.remoteNodeId) throw HandshakeFailed("pairing identity mismatch")
@@ -314,7 +315,7 @@ class NetTransport(
     private suspend fun acceptLoop(ss: ServerSocket) {
         while (scope.isActive) {
             val s = try { runInterruptible { ss.accept() } } catch (e: IOException) { if (ss.isClosed) return else continue }
-            scope.launch { runCatching { handleInbound(s) }.onFailure { e -> log.debug("inbound from ${s.inetAddress}: ${e.message}"); s.close() } }
+            scope.launch { runCatching { handleInbound(s) }.onFailure { e -> log.warn("inbound from ${s.inetAddress} refused: ${e.message}"); s.close() } }
         }
     }
 
@@ -327,7 +328,7 @@ class NetTransport(
             KIND_PAIR -> {
                 val io = SocketHandshakeIo(s)
                 val r = NoiseHandshake.xxResponder(identity, io)
-                val attempt = pairingAttempt(s, r, initiator = false, dialled = null)
+                val attempt = pairingAttempt(s, io, r, initiator = false, dialled = null)
                 hooks.onIncomingPairing(attempt)
             }
             KIND_CONTROL -> {
