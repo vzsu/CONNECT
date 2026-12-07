@@ -200,7 +200,10 @@ class LoopbackTransport internal constructor(
     var pacingEnabled = true
         set(v) { field = v; peers.values.forEach { it.scheduler.pacer.enabled = v } }
 
+    private val generations = AtomicLong()
+
     private inner class Peer(val id: NodeId, val link: SimLink) {
+        val gen = generations.incrementAndGet()
         val rtt = RttTracker()
         val bytesIn = AtomicLong()
         val scheduler = PeerScheduler(object : LinkIo {
@@ -215,7 +218,10 @@ class LoopbackTransport internal constructor(
                 val probe = Envelope(id = "p${n++}", from = selfId, to = id, type = PROBE, cap = "", cls = StreamClass.REALTIME,
                     seq = n, ts = now)
                 scheduler.sendRealtime(PROBE, Wire.encode(probe))
-                delay(if (scheduler.bulkActive) probeIntervalActiveMs else probeIntervalIdleMs)
+                // Idle cadence, but wake as soon as bulk starts: the pacer needs samples from the first slice.
+                val start = System.nanoTime()
+                do delay(probeIntervalActiveMs)
+                while (!scheduler.bulkActive && System.nanoTime() - start < probeIntervalIdleMs * 1_000_000)
             }
         }
     }
@@ -273,6 +279,8 @@ class LoopbackTransport internal constructor(
     })
 
     override fun pacer(peer: NodeId): BulkPacer? = peers[peer]?.scheduler?.pacer
+
+    override fun linkGeneration(peer: NodeId): Long = peers[peer]?.gen ?: 0L
 
     override suspend fun disconnect(peer: NodeId, reason: String) = network.cut(selfId, peer)
 

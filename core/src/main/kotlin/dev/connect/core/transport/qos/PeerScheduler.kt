@@ -62,7 +62,7 @@ class PeerScheduler(
             for (f in bulk) {
                 var off = 0
                 while (off < f.size) {
-                    val n = minOf(TransportConfig.BULK_SLICE, f.size - off)
+                    val n = minOf(pacer.sliceBytes(), f.size - off)
                     pacer.acquire(n)
                     bulkActiveUntilNanos = System.nanoTime() + 500_000_000L
                     io.writeBulk(f, off, n)

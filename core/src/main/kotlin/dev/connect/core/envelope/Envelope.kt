@@ -138,4 +138,6 @@ data class Hello(
     val privilege: Privilege = Privilege.NONE,
     /** MAC address for Wake-on-LAN, if known. */
     val mac: String? = null,
+    /** True when this hello answers the peer's hello (hellos are request/response so a replaced link always re-syncs). */
+    val reply: Boolean = false,
 )

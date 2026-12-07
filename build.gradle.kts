@@ -31,6 +31,11 @@ subprojects {
         val opts = compilerOptions
         if (opts is KotlinJvmCompilerOptions) opts.jvmTarget.set(JvmTarget.JVM_17)
     }
+    plugins.withId("org.jetbrains.kotlin.plugin.serialization") {
+        tasks.withType<KotlinCompilationTask<*>>().configureEach {
+            compilerOptions.optIn.add("kotlinx.serialization.ExperimentalSerializationApi")
+        }
+    }
     tasks.withType<Test>().configureEach {
         maxHeapSize = "1g"
         testLogging {

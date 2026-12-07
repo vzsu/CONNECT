@@ -1,5 +1,7 @@
 package dev.connect.core.transport.qos
 
+import dev.connect.core.transport.TransportConfig
+
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.max
@@ -62,6 +64,15 @@ class BulkPacer(
     /** Effective pacing rate in bits/s. */
     val rateBps: Long get() = (bandwidthEstimate * (1 - headroomFraction)).toLong()
 
+    /**
+     * Bytes per bulk write: ~2 ms of the current rate, between 4 KB and the spec's 64 KB slice. On a fast link this is
+     * the full 64 KB; on a slow one a fixed 64 KB slice would itself be a 10+ ms queue spike in front of every cursor
+     * datagram, and the pacer would chase its own tail down to the floor.
+     */
+    fun sliceBytes(): Int =
+        if (!enabled) TransportConfig.BULK_SLICE
+        else (rateBps / 8.0 * 0.002).toInt().coerceIn(4 * 1024, TransportConfig.BULK_SLICE)
+
     /** The spec's formula, exposed for tests. */
     fun allowanceBytes(elapsedMicros: Long): Long = (rateBps / 8.0 * elapsedMicros / 1_000_000.0).toLong()
 
@@ -75,7 +86,7 @@ class BulkPacer(
         while (true) {
             val waitNanos: Long
             synchronized(lock) {
-                refill()
+                refill(bytes)
                 if (tokens >= bytes) { tokens -= bytes; return waited }
                 backloggedSinceSample = true
                 val deficit = bytes - tokens
@@ -87,32 +98,80 @@ class BulkPacer(
         }
     }
 
-    private fun refill() {
+    private fun refill(requested: Int) {
         val now = nanoTime()
         val dt = (now - lastRefill).coerceAtLeast(0)
         lastRefill = now
-        val burstCap = max(64 * 1024.0, rateBps / 8.0 * 0.002)
+        // Never cap below the request in hand: the rate (and so the slice size) may have dropped since it was cut.
+        val burstCap = maxOf(requested.toDouble(), sliceBytes().toDouble(), rateBps / 8.0 * 0.002)
         tokens = min(burstCap, tokens + rateBps / 8.0 * dt / 1e9)
     }
 
-    /** Called on every realtime RTT sample. This is the feedback loop. */
+    /**
+     * Called on every realtime RTT sample. This is the feedback loop.
+     *
+     * Two coupled rules:
+     *  1. **The spec's headroom rule** (quic-streams-qos.md): filtered RTT inflation > 1.5x baseline → headroom x1.5
+     *     (≤ 0.80); < 1.1x → headroom x0.95 (≥ 0.10). Hardened with an absolute floor: inflation only counts as
+     *     congestion when it is also [HEADROOM_QUEUE_MICROS] of real queueing — on a sub-millisecond link (USB,
+     *     loopback, a quiet LAN) ratio alone would read scheduler jitter as congestion.
+     *  2. **The bandwidth estimate** is steered LEDBAT-style (RFC 6817): proportionally toward a small target queueing
+     *     delay, `max(3 ms, 0.35 x baseline)`. Growing only while bulk is backlogged; shrinking in proportion to how far
+     *     over target the queue is. This keeps the standing queue — and so cursor latency — near the target while bulk
+     *     still fills the link.
+     *
+     * Samples are min-filtered over the last few probes (LEDBAT's current-delay filter): a standing queue raises every
+     * sample, radio jitter only some.
+     */
     fun onLatencySample(rttMicros: Long, baselineMicros: Long) {
         if (baselineMicros <= 0) return
-        val inflation = rttMicros.toDouble() / baselineMicros
         synchronized(lock) {
-            when {
-                inflation > 1.5 -> {
-                    headroomFraction = (headroomFraction * 1.5).coerceAtMost(0.80)
-                    bandwidthEstimate = max(minBps, (bandwidthEstimate * 0.85).toLong())
-                    tokens = 0.0
+            recent[recentIdx++ % recent.size] = rttMicros
+            val filled = minOf(recentIdx, recent.size)
+            var filtered = Long.MAX_VALUE
+            for (i in 0 until filled) filtered = minOf(filtered, recent[i])
+            val inflation = filtered.toDouble() / baselineMicros
+            val queueing = (filtered - baselineMicros).coerceAtLeast(0)
+
+            val target = max(TARGET_QUEUE_MICROS, (baselineMicros * 0.35).toLong())
+            val now = nanoTime()
+            // Headroom moves at most once per [HEADROOM_SPACING_NANOS] so a 10 ms probe cadence can't compound it.
+            if (now - lastHeadroomMove >= HEADROOM_SPACING_NANOS) {
+                when {
+                    inflation > 1.5 && queueing > HEADROOM_QUEUE_MICROS -> {
+                        headroomFraction = (headroomFraction * 1.5).coerceAtMost(0.80); lastHeadroomMove = now
+                    }
+                    inflation < 1.1 || queueing < target -> {
+                        headroomFraction = (headroomFraction * 0.95).coerceAtLeast(0.10); lastHeadroomMove = now
+                    }
                 }
-                inflation < 1.1 -> {
-                    headroomFraction = (headroomFraction * 0.95).coerceAtLeast(0.10)
-                    if (backloggedSinceSample) bandwidthEstimate = min(maxBps, (bandwidthEstimate * 1.06).toLong())
+            }
+
+            val offTarget = ((target - queueing).toDouble() / target).coerceIn(-4.0, 1.0)
+            if (offTarget >= 0) {
+                // Give back headroom first; only then probe for more bandwidth.
+                if (backloggedSinceSample && headroomFraction <= 0.10 + 1e-9) {
+                    bandwidthEstimate = min(maxBps, (bandwidthEstimate * (1 + GAIN_UP * offTarget)).toLong())
                 }
+            } else {
+                bandwidthEstimate = max(minBps, (bandwidthEstimate * (1 + GAIN_DOWN * offTarget)).toLong())
+                if (offTarget < -1) tokens = 0.0
             }
             backloggedSinceSample = false
         }
+    }
+
+    private val recent = LongArray(3)
+    private var recentIdx = 0
+    private var lastHeadroomMove = Long.MIN_VALUE / 2
+
+    companion object {
+        const val TARGET_QUEUE_MICROS = 3_000L
+        const val HEADROOM_QUEUE_MICROS = 6_000L
+        const val CLEAR_QUEUE_MICROS = 1_000L
+        const val GAIN_UP = 0.04
+        const val GAIN_DOWN = 0.06
+        const val HEADROOM_SPACING_NANOS = 25_000_000L
     }
 }
 

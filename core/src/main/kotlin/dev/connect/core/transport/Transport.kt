@@ -29,6 +29,12 @@ interface Transport {
 
     /** Graceful close: the peer can tell this apart from a timeout. */
     suspend fun disconnect(peer: NodeId, reason: String)
+
+    /**
+     * Identity of the current link to [peer]; changes whenever the link is replaced (reconnect, simultaneous-open
+     * tie-break), even when [links] never visibly drops the peer. 0 when there is no link.
+     */
+    fun linkGeneration(peer: NodeId): Long = if (peer in links.value) 1L else 0L
 }
 
 @Serializable

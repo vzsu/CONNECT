@@ -62,6 +62,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -92,7 +94,7 @@ data class SessionInfo(val sessionId: String, val upSinceMs: Long, val protocolV
 @Serializable
 data class PendingPrompt(val id: String, val peer: String, val peerName: String, val cap: String, val detail: String?, val createdAtMs: Long)
 
-private class LiveSession(val hello: Hello, val info: SessionInfo)
+private class LiveSession(val hello: Hello, val info: SessionInfo, val linkGen: Long)
 
 /**
  * The session layer — pairing, identity, capability grants, clock sync, audit, per-peer state — plus the startup
@@ -183,12 +185,26 @@ class Node(
         }
         peers.all().filter { !it.needsRepair }.forEach { startDialer(it.nodeId) }
         scope.launch { while (isActive) { delay(60_000); sweepExpired(); audit.flushAggregates() } }
+        // Reconcile: a link with no session means a hello was lost to a link replacement — ask again; a session with
+        // no link means its down event was conflated away — take it down.
+        scope.launch {
+            while (isActive) {
+                delay(500)
+                val up = transport.links.value
+                up.filter { !sessions.containsKey(it) }.forEach { sendHello(it, reply = false) }
+                sessions.keys.filter { it !in up }.forEach { onLinkDown(it) }
+            }
+        }
         _ready.value = true
         events.emit("session.ready", buildJsonObject { put("node", selfId) })
         log.info("READY as $displayName ($selfId) — ${if (isAdmin) "admin" else "member"}, ${peers.all().size} paired")
     }
 
+    @Volatile private var stopping = false
+
     suspend fun stop() {
+        stopping = true
+        dialers.values.forEach { it.cancel() }; dialers.clear()
         sessions.keys.toList().forEach { runCatching { transport.disconnect(it, "shutdown") } }
         host.stopAll()
         runCatching { discovery.stop() }
@@ -227,16 +243,26 @@ class Node(
 
     private suspend fun onLinkUp(peer: NodeId) {
         filter.resetPeer(peer)
-        val hello = Hello(
-            protocolVersions = listOf(Envelope.PROTOCOL_VERSION), nodeId = selfId, displayName = displayName,
-            platform = platform, appVersion = appVersion, plugins = host.plugins.map { it.decl },
-            udpPort = (transport as? ConnectingTransport)?.listenPort ?: 0,
-            adminKey = managingAdminKey(), isAdmin = isAdmin, privilege = privilege.level.value, mac = mac,
-        )
-        sendCore(peer, "session.hello", Wire.body(hello))
+        sendHello(peer, reply = false)
     }
 
-    private suspend fun onLinkDown(peer: NodeId) {
+    private fun localHello(reply: Boolean) = Hello(
+        protocolVersions = listOf(Envelope.PROTOCOL_VERSION), nodeId = selfId, displayName = displayName,
+        platform = platform, appVersion = appVersion, plugins = host.plugins.map { it.decl },
+        udpPort = (transport as? ConnectingTransport)?.listenPort ?: 0,
+        adminKey = managingAdminKey(), isAdmin = isAdmin, privilege = privilege.level.value, mac = mac, reply = reply,
+    )
+
+    private suspend fun sendHello(peer: NodeId, reply: Boolean) = sendCore(peer, "session.hello", Wire.body(localHello(reply)))
+
+    /** Session state changes (hello, link down) are serialised: they arrive on different flows and must not interleave. */
+    private val sessionLock = Mutex()
+
+    private suspend fun onLinkDown(peer: NodeId) = sessionLock.withLock { linkDownLocked(peer) }
+
+    private suspend fun linkDownLocked(peer: NodeId) {
+        // The link may already be back (a replacement): the next hello on it re-syncs the session instead.
+        if (transport.links.value.contains(peer)) return
         val had = sessions.remove(peer) ?: return
         clockJobs.remove(peer)?.cancel()
         host.onPeerDown(peer, DownReason.CLOSED)
@@ -246,7 +272,11 @@ class Node(
         if (peers.get(peer)?.needsRepair == false) startDialer(peer)
     }
 
-    private suspend fun onHello(peer: NodeId, hello: Hello) {
+    private suspend fun onHello(peer: NodeId, hello: Hello) = sessionLock.withLock { helloLocked(peer, hello) }
+
+    private suspend fun helloLocked(peer: NodeId, hello: Hello) {
+        // A hello that was in flight when its link closed must not resurrect a session to a peer that is gone.
+        if (transport.linkGeneration(peer) == 0L) return
         if (hello.nodeId != peer) { log.warn("hello nodeId mismatch from $peer"); transport.disconnect(peer, "identity mismatch"); return }
         val rec = peers.get(peer)
         if (rec == null || rec.needsRepair) { log.warn("hello from unpaired/needs-repair $peer"); transport.disconnect(peer, "re-pair required"); return }
@@ -262,8 +292,21 @@ class Node(
         }
         peers.put(rec.copy(displayName = hello.displayName, adminKey = rec.adminKey ?: hello.adminKey, isAdmin = hello.isAdmin,
             mac = hello.mac ?: rec.mac, lastSeen = System.currentTimeMillis()))
+        val gen = transport.linkGeneration(peer)
+        val existing = sessions[peer]
+        if (existing != null && existing.linkGen == gen) {
+            // Same link: nothing to re-establish. Answer a request so the peer can finish its side.
+            if (!hello.reply) sendHello(peer, reply = true)
+            return
+        }
+        if (existing != null) {
+            // The link was replaced underneath us: plugins see a clean down/up so transfers resume from manifests.
+            clockJobs.remove(peer)?.cancel()
+            host.onPeerDown(peer, DownReason.CLOSED)
+        }
         val info = SessionInfo(Ulid.next(), System.currentTimeMillis(), common, hello.plugins.map { it.id }.toSet())
-        sessions[peer] = LiveSession(hello, info)
+        sessions[peer] = LiveSession(hello, info, gen)
+        if (!hello.reply) sendHello(peer, reply = true)
         dialers.remove(peer)?.cancel()
         startClockSync(peer, initial = true)
         if (isAdmin) syncGrantsTo(peer)
@@ -337,6 +380,7 @@ class Node(
 
     private fun startDialer(peer: NodeId) {
         val t = transport as? ConnectingTransport ?: return
+        if (stopping) return
         if (dialers[peer]?.isActive == true || sessions.containsKey(peer)) return
         dialers[peer] = scope.launch {
             val backoff = Backoff()
@@ -405,7 +449,7 @@ class Node(
             return if (rec.needsRepair) KeyCheck.NEEDS_REPAIR else KeyCheck.KNOWN
         }
 
-        override fun localPairingInfo() = PairingInfo(selfId, displayName, platform, isAdmin, managingAdminKey(), keys.identity.publicKey)
+        override fun localPairingInfo() = pairingInfo()
 
         override fun onIncomingPairing(attempt: PairingAttempt) {
             pairings[attempt.id] = attempt
@@ -419,6 +463,8 @@ class Node(
             peers.update(nodeId) { it.copy(lastAddress = address, lastSeen = System.currentTimeMillis()) }
         }
     }
+
+    internal fun pairingInfo() = PairingInfo(selfId, displayName, platform, isAdmin, managingAdminKey(), keys.identity.publicKey)
 
     fun pairingJson(a: PairingAttempt) = buildJsonObject {
         put("id", a.id); put("sas", a.sas); put("peer", a.peer.nodeId); put("name", a.peer.displayName)
@@ -441,13 +487,19 @@ class Node(
         val a = pairings[id] ?: throw NoSuchElementException("no pending pairing $id")
         val ok = a.confirm()
         pairings.remove(id)
+        // The initiator dials at once; the responder waits a moment so the two dialers rarely collide (if they do,
+        // the transport's tie-break keeps exactly one connection).
+        if (ok) {
+            if (a.initiator) startDialer(a.peer.nodeId)
+            else scope.launch { delay(RESPONDER_DIAL_DELAY_MS); startDialer(a.peer.nodeId) }
+        }
         events.emit(if (ok) "pairing.complete" else "pairing.failed", pairingJson(a))
         return ok
     }
 
     suspend fun rejectPairing(id: String) { pairings.remove(id)?.reject() }
 
-    private fun completePairing(info: PairingInfo, address: PeerAddress) {
+    internal fun completePairing(info: PairingInfo, address: PeerAddress) {
         val existing = peers.get(info.nodeId)
         if (existing != null && !existing.staticKey.contentEquals(info.staticKey) && !existing.needsRepair) {
             throw dev.connect.core.session.crypto.KeyChangedException(info.nodeId)
@@ -665,5 +717,6 @@ class Node(
         const val DEFAULT_PORT = 47700
         const val PAIRING_TIMEOUT_MS = 120_000L
         const val PROMPT_TIMEOUT_MS = 60_000L
+        const val RESPONDER_DIAL_DELAY_MS = 1_500L
     }
 }
