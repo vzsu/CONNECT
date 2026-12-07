@@ -41,3 +41,15 @@ class KeyRing(private val store: SecretStore) {
         const val ADMIN = "admin.ed25519"
     }
 }
+
+/**
+ * Platform secret stores are found with [java.util.ServiceLoader] so the daemon never compiles against a platform
+ * module (dependency inversion, overview.md): platform-windows registers DPAPI; the daemon falls back to an
+ * owner-only file when nothing better is available and says so in `connect status`.
+ */
+interface SecretStoreProvider {
+    /** Higher wins when several are available. */
+    val priority: Int
+    fun available(): Boolean
+    fun create(dir: java.nio.file.Path): SecretStore
+}

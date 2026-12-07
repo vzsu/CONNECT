@@ -145,6 +145,7 @@ class Node(
     private val pairings = ConcurrentHashMap<String, PairingAttempt>()
     private val dialers = ConcurrentHashMap<NodeId, Job>()
     private val clockJobs = ConcurrentHashMap<NodeId, Job>()
+    private val awaitingGrants = ConcurrentHashMap<NodeId, Job>()
     private val _ready = MutableStateFlow(false)
     val ready: StateFlow<Boolean> = _ready
 
@@ -265,6 +266,7 @@ class Node(
         if (transport.links.value.contains(peer)) return
         val had = sessions.remove(peer) ?: return
         clockJobs.remove(peer)?.cancel()
+        awaitingGrants.remove(peer)?.cancel()
         host.onPeerDown(peer, DownReason.CLOSED)
         peers.update(peer) { it.copy(lastSeen = System.currentTimeMillis()) }
         events.emit("session.down", buildJsonObject { put("peer", peer); put("name", had.hello.displayName) })
@@ -310,7 +312,14 @@ class Node(
         dialers.remove(peer)?.cancel()
         startClockSync(peer, initial = true)
         if (isAdmin) syncGrantsTo(peer)
-        handle(peer)?.let { host.onPeerUp(it) }
+        if (!isAdmin && hello.isAdmin) {
+            // A member's grants come from its admin's cap.sync, which follows this hello. Plugins must not see the
+            // peer before then, or their first sends are denied for want of grants that are one message away.
+            awaitingGrants.remove(peer)?.cancel()
+            awaitingGrants[peer] = scope.launch { delay(GRANT_SYNC_WAIT_MS); releasePeerUp(peer) }
+        } else {
+            handle(peer)?.let { host.onPeerUp(it) }
+        }
         events.emit("session.up", buildJsonObject {
             put("peer", peer); put("name", hello.displayName); put("platform", hello.platform.name); put("privilege", hello.privilege.name)
         })
@@ -589,7 +598,14 @@ class Node(
         return g.verify(key)
     }
 
-    private fun onCapSync(peer: NodeId, list: List<Grant>) {
+    /** Plugins see a deferred peer once its admin's grants arrived (or after [GRANT_SYNC_WAIT_MS] regardless). */
+    private suspend fun releasePeerUp(peer: NodeId) {
+        val pending = awaitingGrants.remove(peer) ?: return
+        if (pending != kotlin.coroutines.coroutineContext[Job]) pending.cancel()
+        sessionLock.withLock { if (sessions.containsKey(peer)) handle(peer)?.let { host.onPeerUp(it) } }
+    }
+
+    private suspend fun onCapSync(peer: NodeId, list: List<Grant>) {
         val valid = list.filter { verifiedFromPeer(peer, it) }
         db.transaction {
             grants.all().filter { it.issuedBy == peer }.forEach { grants.deleteById(it.id) }
@@ -598,6 +614,7 @@ class Node(
         checker.invalidateCache()
         if (valid.size != list.size) log.warn("cap.sync from $peer: ${list.size - valid.size} grants failed verification")
         events.emit("cap.changed", buildJsonObject { put("from", peer); put("count", valid.size) })
+        releasePeerUp(peer)
     }
 
     private fun onCapGrant(peer: NodeId, g: Grant) {
@@ -723,5 +740,6 @@ class Node(
         const val PAIRING_TIMEOUT_MS = 120_000L
         const val PROMPT_TIMEOUT_MS = 60_000L
         const val RESPONDER_DIAL_DELAY_MS = 1_500L
+        const val GRANT_SYNC_WAIT_MS = 3_000L
     }
 }

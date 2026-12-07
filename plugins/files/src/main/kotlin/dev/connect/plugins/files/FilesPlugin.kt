@@ -100,7 +100,7 @@ class FilesPlugin(
         db.migrate(ID, MIGRATIONS)
         autoAccept = ctx.config.bool("auto_accept", true)
         dest = destinationOverride?.invoke() ?: DirectoryDestination(
-            ctx.config.stringOrNull("destination")?.let { Path.of(it.replaceFirst("~", System.getProperty("user.home"))) }
+            ctx.config.stringOrNull("destination")?.takeIf { it.isNotBlank() }?.let { Path.of(it.replaceFirst("~", System.getProperty("user.home"))) }
                 ?: Path.of(System.getProperty("user.home"), "Downloads", "CONNECT"),
         )
         // Anything in flight when we died is now waiting for its peer; nothing is lost.
