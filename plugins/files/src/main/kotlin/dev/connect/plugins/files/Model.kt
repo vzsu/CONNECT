@@ -34,7 +34,11 @@ class ChunkHeader(val transferId: String, val index: Int, val offset: Long, val 
 @Serializable class Reject(val transferId: String, val reason: String)
 /** The resume message: the receiver — the only party that knows what hit the disk — says what it holds. */
 @Serializable class Have(val transferId: String, val bitmap: ByteArray)
-@Serializable class Done(val transferId: String, val rootHash: ByteArray)
+/**
+ * [sent]: chunk bytes sent this round. `file.done` rides CONTROL and the chunks ride BULK — separate streams, so DONE
+ * can arrive first; the receiver verifies once it has processed [sent] bytes. -1 from a peer that doesn't say.
+ */
+@Serializable class Done(val transferId: String, val rootHash: ByteArray, val sent: Long = -1)
 @Serializable class Verify(val transferId: String, val ok: Boolean, val missing: IntArray = IntArray(0), val reason: String? = null)
 /** [failed]: the receiver hit an error (disk full, folder gone) — the sender shows FAILED with [reason], not CANCELLED. */
 @Serializable class Cancel(val transferId: String, val reason: String = "cancelled", val failed: Boolean = false)

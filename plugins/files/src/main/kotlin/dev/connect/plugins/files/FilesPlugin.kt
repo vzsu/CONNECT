@@ -16,8 +16,10 @@ import dev.connect.core.plugin.PluginContext
 import dev.connect.core.session.crypto.Blake3Stream
 import dev.connect.core.storage.Db
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -84,8 +86,8 @@ class FilesPlugin(
         @Volatile var state: TransferState = TransferState.ACTIVE
         var part: PartFile? = null
         var hasher: Blake3Stream? = null
-        var hashChunk = -1
-        var hashNext = 0L
+        @Volatile var hashChunk = -1 // read without the lock for progress
+        @Volatile var hashNext = 0L
         var sinceSave = 0
         var lastSave = System.nanoTime() // monotonic: a wall-clock jump must not stall manifest saves
         var lastProgress = 0L
@@ -93,8 +95,21 @@ class FilesPlugin(
         var rate = 0L
         var finalRef: String? = null
         var error: String? = null
+        /** Chunk bytes processed since our last HAVE / VERIFY — compared with [Done.sent]. */
+        @Volatile var roundBytes = 0L
+        @Volatile var awaitingDone = false
         val lock = Mutex()
         fun bytesHeld(): Long { var b = 0L; var i = received.nextSetBit(0); while (i >= 0) { b += offer.chunkLength(i); i = received.nextSetBit(i + 1) }; return b }
+        /**
+         * What the progress bar shows while bytes flow: verified chunks plus what has arrived of the chunk in flight.
+         * Chunks average 1 MB — at 1 Mbit/s that is 8 s per chunk, and counting only verified chunks froze the bar.
+         * Resume accounting never uses this: an unverified partial chunk is re-sent.
+         */
+        fun progressBytes(): Long {
+            val c = hashChunk
+            val partial = if (c >= 0 && !received.get(c)) (hashNext - offer.chunkBoundaries[c]).coerceAtLeast(0) else 0
+            return bytesHeld() + partial
+        }
     }
     private val incoming = ConcurrentHashMap<String, Incoming>()
 
@@ -181,7 +196,8 @@ class FilesPlugin(
         }
         val inc = db.query("SELECT transfer_id FROM incoming ORDER BY started_at DESC LIMIT 200") { it.str(0)!! }
             .mapNotNull { id -> (incoming[id] ?: loadIncoming(id))?.let { viewOf(it) } }
-        return (out + inc).sortedByDescending { it.createdAt }
+        // Newest first; ids are ULIDs (monotonic), so transfers created in the same millisecond keep their queue order.
+        return (out + inc).sortedWith(compareByDescending<TransferView> { it.createdAt }.thenByDescending { it.transferId })
     }
 
     /** Queue [ref] for [to]. Returns at once; the per-peer worker sends in queue order. */
@@ -232,7 +248,8 @@ class FilesPlugin(
     private fun startWorker(peer: NodeId) {
         if (workers[peer]?.isActive == true) return
         val w = wake.getOrPut(peer) { Channel(Channel.CONFLATED) }
-        workers[peer] = ctx.scope.launch {
+        // File reads, indexing and hashing are blocking work: keep them off the pool the message loop runs on.
+        workers[peer] = ctx.scope.launch(Dispatchers.IO) {
             while (isActive) {
                 val next = db.one(
                     "SELECT transfer_id FROM outgoing WHERE peer=? AND state IN (?,?) ORDER BY created_at, transfer_id LIMIT 1",
@@ -288,7 +305,7 @@ class FilesPlugin(
         src.openRandom().use { reader ->
             while (true) {
                 if (!sendChunks(o, peer, offer, missing, reader)) return
-                sendTo(peer, DONE, Done(id, offer.rootHash))
+                sendTo(peer, DONE, Done(id, offer.rootHash, missing.sumOf { offer.chunkLength(it).toLong() }))
                 when (val v = awaitReply(o, VERIFY_TIMEOUT_MS)) {
                     is Verify -> {
                         if (v.ok) {
@@ -318,7 +335,7 @@ class FilesPlugin(
             while (done < len || (len == 0 && done == 0)) {
                 if (o.cancelled || o.userPaused) return false
                 o.reply.tryReceive().getOrNull()?.let { if (it is Cancel || it is Pause) return false }
-                val n = minOf(PIECE, len - done)
+                val n = minOf(pieceFor(peer), len - done) // per piece: the paced rate can drop 10x within a tick
                 var got = 0
                 while (got < n) { val r = reader.read(start + done + got, buf, got, n - got); if (r < 0) throw java.io.IOException("source truncated"); got += r }
                 val hdr = Wire.encodeBody(ChunkHeader.serializer(), ChunkHeader(offer.transferId, i, start + done, n))
@@ -338,6 +355,15 @@ class FilesPlugin(
             }
         }
         return true
+    }
+
+    /**
+     * A piece is what the receiver sees arrive in one go, so it is sized to ~⅛ s at the paced rate: a 256 KB piece
+     * is 2 ms on a LAN but 5 s at 400 kbit/s, and the receiver's progress would sit still that long.
+     */
+    private fun pieceFor(peer: NodeId): Int {
+        val bps = ctx.peers().firstOrNull { it.id == peer }?.link?.bandwidthBps ?: 0
+        return if (bps <= 0) PIECE else (bps / 8 / 8).toInt().coerceIn(MIN_PIECE, PIECE)
     }
 
     private suspend fun awaitReply(o: Outgoing, timeoutMs: Long): Any? = withTimeoutOrNull(timeoutMs) { o.reply.receive() }
@@ -438,6 +464,7 @@ class FilesPlugin(
             incoming[id] = inc; insertManifest(inc)
         }
         sendTo(peer, ACCEPT, Accept(id))
+        inc.roundBytes = 0
         sendTo(peer, HAVE, Have(id, inc.received.toByteArray()))
         emitState(viewOf(inc))
     }
@@ -460,6 +487,7 @@ class FilesPlugin(
             saveManifest(inc)
         }
         sendTo(inc.peer, ACCEPT, Accept(inc.id))
+        inc.roundBytes = 0
         sendTo(inc.peer, HAVE, Have(inc.id, inc.received.toByteArray()))
         emitState(viewOf(inc))
     }
@@ -494,6 +522,7 @@ class FilesPlugin(
         val cStart = o.chunkBoundaries[h.index]; val cLen = o.chunkLength(h.index)
         if (h.offset < cStart || h.length < 0 || h.offset + h.length > cStart + cLen || 2 + hl + h.length != payload.size) return
         inc.lock.withLock {
+            inc.roundBytes += h.length
             val part = inc.part ?: return
             try {
                 part.write(h.offset, payload, 2 + hl, h.length)
@@ -527,7 +556,7 @@ class FilesPlugin(
             }
             val now = System.nanoTime()
             if (now - inc.lastProgress > PROGRESS_INTERVAL_NS) {
-                val held = inc.bytesHeld()
+                val held = inc.progressBytes()
                 if (inc.lastProgress != 0L) inc.rate = (held - inc.lastProgressBytes) * 1_000_000_000L / (now - inc.lastProgress)
                 inc.lastProgress = now; inc.lastProgressBytes = held
                 progress(inc.id, peer, "in", held, o.size, inc.rate)
@@ -538,6 +567,27 @@ class FilesPlugin(
     private suspend fun onDone(peer: NodeId, d: Done) {
         val inc = incoming[d.transferId] ?: return
         if (inc.peer != peer) return
+        if (d.sent < 0 || inc.roundBytes >= d.sent) { finishRound(inc, peer); return }
+        // DONE overtook chunks still queued on the bulk stream. Wait for them off the dispatch path (blocking here
+        // would stall the very chunks we are waiting for), giving up on 5 s without progress.
+        if (inc.awaitingDone) return
+        inc.awaitingDone = true
+        ctx.scope.launch {
+            try {
+                var last = inc.roundBytes; var idleSince = System.nanoTime()
+                while (inc.roundBytes < d.sent && inc.state == TransferState.ACTIVE) {
+                    delay(10)
+                    if (inc.roundBytes != last) { last = inc.roundBytes; idleSince = System.nanoTime() }
+                    else if (System.nanoTime() - idleSince > DONE_GRACE_NS) break
+                }
+                if (inc.state == TransferState.ACTIVE) finishRound(inc, peer)
+            } finally {
+                inc.awaitingDone = false
+            }
+        }
+    }
+
+    private suspend fun finishRound(inc: Incoming, peer: NodeId) {
         val o = inc.offer
         if (inc.finalRef != null && inc.state == TransferState.ACTIVE && inc.partRef == null) { // dedup path
             completeIncoming(inc, inc.finalRef!!); sendTo(peer, VERIFY, Verify(inc.id, true)); return
@@ -548,11 +598,12 @@ class FilesPlugin(
             part.force(); saveManifest(inc)
             val missing = (0 until o.chunks).filter { !inc.received.get(it) }
             if (missing.isNotEmpty()) {
+                inc.roundBytes = 0 // the top-up round starts now
                 verify = Verify(inc.id, false, missing.toIntArray())
             } else if (!rootHashOf(part, o.size).contentEquals(o.rootHash)) {
                 // All chunks verified but the whole doesn't: this is a real bug somewhere. Clear and resend everything.
                 ctx.log.error("ROOT HASH MISMATCH on ${inc.id} with every chunk verified — requesting a full resend", null)
-                inc.received.clear(); saveManifest(inc)
+                inc.received.clear(); saveManifest(inc); inc.roundBytes = 0
                 verify = Verify(inc.id, false, (0 until o.chunks).toList().toIntArray(), "Verification failed, retrying")
             } else {
                 val finalRef = dest.finalize(part, o.name)
@@ -639,7 +690,8 @@ class FilesPlugin(
     // ------------------------------------------------------------------ helpers
 
     private fun viewOf(i: Incoming) = TransferView(i.id, Direction.IN, i.peer, Names.sanitize(i.offer.name), i.offer.size,
-        if (i.state == TransferState.COMPLETE) i.offer.size else i.bytesHeld(), i.state, i.rate, i.error, i.finalRef,
+        when (i.state) { TransferState.COMPLETE -> i.offer.size; TransferState.ACTIVE -> i.progressBytes(); else -> i.bytesHeld() },
+        i.state, i.rate, i.error, i.finalRef,
         dev.connect.core.envelope.Ulid.timestampMs(i.id))
 
     private fun emitState(v: TransferView) = ctx.events.emit("files.state", Json.encodeToJsonElement(v) as JsonObject)
@@ -688,9 +740,11 @@ class FilesPlugin(
         /** file-transfer.md "Failure modes" — what the user sees when the cap goes away mid-transfer. */
         const val PERMISSION_REMOVED = "Permission removed"
         const val PIECE = 256 * 1024
+        const val MIN_PIECE = 16 * 1024
         const val SAVE_EVERY_CHUNKS = 32
         const val SAVE_EVERY_MS = 2_000L
         const val TAIL_WINDOW = 64
+        const val DONE_GRACE_NS = 5_000_000_000L
         const val PROGRESS_INTERVAL_NS = 250_000_000L // ≤ 4 progress events per second per transfer
         const val ACCEPT_TIMEOUT_MS = 120_000L
         const val VERIFY_TIMEOUT_MS = 600_000L

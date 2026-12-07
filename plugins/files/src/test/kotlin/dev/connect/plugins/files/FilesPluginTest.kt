@@ -199,7 +199,8 @@ class FilesPluginTest {
             pc.files.send(f.toString(), phone.node.selfId).transferId
         }
         eventually(60_000, "all complete") { ids.all { phone.transfer(it)?.state == TransferState.COMPLETE } }
-        val order = phone.files.transfers().filter { it.transferId in ids }.sortedBy { it.createdAt }.map { it.transferId }
+        // transfers() is newest first; reversed, it must be the queue order.
+        val order = phone.files.transfers().filter { it.transferId in ids }.reversed().map { it.transferId }
         assertEquals(ids, order)
         assertEquals(60, Files.list(phone.inbox).use { it.count() }.toInt())
     }
@@ -207,7 +208,7 @@ class FilesPluginTest {
 
 /** Flips one byte in the first `file.chunk` that arrives — corruption in flight the AEAD would normally prevent. */
 private class CorruptingTransport(private val inner: Transport, private val armed: AtomicBoolean) : Transport by inner {
-    override val incoming: Flow<Pair<NodeId, Envelope>> = inner.incoming.map { (peer, env) ->
+    override val incomingBulk: Flow<Pair<NodeId, Envelope>> = inner.incomingBulk.map { (peer, env) ->
         if (env.type == FilesPlugin.CHUNK && env.payload.size > 1000 && armed.compareAndSet(true, false)) {
             val p = env.payload.copyOf(); p[p.size - 1] = (p[p.size - 1].toInt() xor 0x5a).toByte()
             peer to env.copy(payload = p)

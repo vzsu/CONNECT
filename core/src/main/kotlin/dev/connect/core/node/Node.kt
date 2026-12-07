@@ -142,6 +142,10 @@ class Node(
 
     private val sessions = ConcurrentHashMap<NodeId, LiveSession>()
     private val filter = RealtimeFilter()
+
+    /** Why realtime messages were dropped on arrival — for the HUD and the chaos suite. */
+    fun realtimeDrops(): Map<String, Long> =
+        mapOf("accepted" to filter.accepted, "outOfOrder" to filter.outOfOrder, "stale" to filter.stale, "duplicate" to filter.duplicates)
     private val prompts = ConcurrentHashMap<String, Pair<PendingPrompt, CompletableDeferred<Boolean>>>()
     private val pairings = ConcurrentHashMap<String, PairingAttempt>()
     private val dialers = ConcurrentHashMap<NodeId, Job>()
@@ -171,6 +175,8 @@ class Node(
         host.startAll()
         (transport as? ConnectingTransport)?.let { t -> t.setHooks(hooks); t.start() }
         scope.launch { transport.incoming.collect { (peer, env) -> onIncoming(peer, env) } }
+        // Bulk on its own consumer, on the IO pool: chunk writes and fsync must never hold up a cursor event.
+        scope.launch(Dispatchers.IO) { transport.incomingBulk.collect { (peer, env) -> onIncoming(peer, env) } }
         scope.launch {
             var previous = emptySet<NodeId>()
             transport.links.collect { now ->

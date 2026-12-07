@@ -16,6 +16,7 @@ import dev.connect.core.session.crypto.NoiseHandshake
 import dev.connect.core.session.crypto.DatagramCipher
 import dev.connect.core.session.crypto.StreamCipher
 import dev.connect.core.session.crypto.secureRandom
+import dev.connect.core.transport.InboundLanes
 import dev.connect.core.transport.ConnectingTransport
 import dev.connect.core.transport.KeyCheck
 import dev.connect.core.transport.PairingAttempt
@@ -39,6 +40,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -110,8 +112,9 @@ class NetTransport(
     private val generation = AtomicLong()
     private val _links = MutableStateFlow<Set<NodeId>>(emptySet())
     override val links: StateFlow<Set<NodeId>> = _links
-    private val _incoming = MutableSharedFlow<Pair<NodeId, Envelope>>(extraBufferCapacity = 4096, onBufferOverflow = BufferOverflow.SUSPEND)
-    override val incoming: SharedFlow<Pair<NodeId, Envelope>> = _incoming
+    private val lanes = InboundLanes()
+    override val incoming: Flow<Pair<NodeId, Envelope>> = lanes.priorityFlow
+    override val incomingBulk: Flow<Pair<NodeId, Envelope>> = lanes.bulkFlow
 
     override val listenPort: Int get() = server?.localPort ?: 0
     val udpPort: Int get() = udp?.localPort ?: 0
@@ -466,13 +469,13 @@ class NetTransport(
                 val rtt = now - env.ts
                 if (rtt in 0..10_000_000) {
                     link.rtt.add(now, rtt)
-                    link.scheduler.pacer.onLatencySample(rtt, link.rtt.baseline)
+                    link.scheduler.pacer.onLatencySample(rtt, link.rtt.baseline, sentAtMicros = env.ts)
                 }
                 if (viaUdp && !link.udpVerified) { link.udpVerified = true; log.info("UDP realtime path to ${link.peer} verified") }
                 return
             }
         }
-        if (!_incoming.tryEmit(link.peer to env)) scope.launch { _incoming.emit(link.peer to env) }
+        lanes.offer(link.peer, env, mayBlock = !viaUdp) // stream readers run on their own IO coroutine
     }
 
     // ------------------------------------------------------------------ probes, keepalive, dead-peer detection
@@ -547,7 +550,7 @@ class NetTransport(
                 val ch = bulk?.takeIf { bulkReady.isCompleted && !it.isClosed } ?: control
                 writeRecord(ch, REC_BULK, bytes, off, len)
             }
-        }, BulkPacer(initialBps = 10_000_000L), scope, realtimeFallback = { f -> fallbackRealtime(f) })
+        }, BulkPacer(), scope, realtimeFallback = { f -> fallbackRealtime(f) })
 
         private fun fallbackRealtime(f: ByteArray) { scheduler.trySendControl(f) }
 

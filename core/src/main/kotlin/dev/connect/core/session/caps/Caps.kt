@@ -113,9 +113,25 @@ data class Grant(
     }
 }
 
-/** SQLite grant store (`caps` table). Grants are signed records — never TOML. */
+/**
+ * SQLite grant store (`caps` table). Grants are signed records — never TOML.
+ *
+ * `find` runs on every dispatched message (and once per grantable capability when a peer handle is built), so it is
+ * read-through cached. Every write goes through this class and clears the cache, so a revocation is visible to the
+ * very next check. Expiry is not cached state: the checker compares `expiresAt` with the clock at each use.
+ */
 class GrantStore(private val db: Db) {
-    fun put(g: Grant) {
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<Grant>>()
+    private val lock = Any()
+    @Volatile private var generation = 0L
+
+    private inline fun <T> write(block: () -> T): T {
+        val r = block()
+        synchronized(lock) { generation++; cache.clear() }
+        return r
+    }
+
+    fun put(g: Grant) = write {
         db.exec(
             """INSERT OR REPLACE INTO caps(id, subject, object, cap, mode, issued_at, expires_at, issued_by, signature)
                VALUES (?,?,?,?,?,?,?,?,?)""",
@@ -123,9 +139,16 @@ class GrantStore(private val db: Db) {
         )
     }
 
-    fun find(subject: NodeId, obj: NodeId, cap: String): Grant? =
-        db.one("SELECT id, subject, object, cap, mode, issued_at, expires_at, issued_by, signature FROM caps WHERE subject=? AND object=? AND cap=?",
+    fun find(subject: NodeId, obj: NodeId, cap: String): Grant? {
+        val key = "$subject|$obj|$cap"
+        cache[key]?.let { return it.orElse(null) }
+        val gen = generation
+        val g = db.one("SELECT id, subject, object, cap, mode, issued_at, expires_at, issued_by, signature FROM caps WHERE subject=? AND object=? AND cap=?",
             subject, obj, cap, map = ::row)
+        // A write that raced this read bumped the generation: don't cache what may already be stale.
+        synchronized(lock) { if (generation == gen) cache[key] = java.util.Optional.ofNullable(g) }
+        return g
+    }
 
     fun all(): List<Grant> =
         db.query("SELECT id, subject, object, cap, mode, issued_at, expires_at, issued_by, signature FROM caps", map = ::row)
@@ -135,16 +158,16 @@ class GrantStore(private val db: Db) {
             node, node, map = ::row)
 
     fun delete(subject: NodeId, obj: NodeId, cap: String) =
-        db.exec("DELETE FROM caps WHERE subject=? AND object=? AND cap=?", subject, obj, cap)
+        write { db.exec("DELETE FROM caps WHERE subject=? AND object=? AND cap=?", subject, obj, cap) }
 
-    fun deleteInvolving(node: NodeId) = db.exec("DELETE FROM caps WHERE subject=? OR object=?", node, node)
-    fun deleteAll() = db.exec("DELETE FROM caps")
+    fun deleteInvolving(node: NodeId) = write { db.exec("DELETE FROM caps WHERE subject=? OR object=?", node, node) }
+    fun deleteAll() = write { db.exec("DELETE FROM caps") }
 
     fun expired(nowMs: Long): List<Grant> =
         db.query("SELECT id, subject, object, cap, mode, issued_at, expires_at, issued_by, signature FROM caps WHERE expires_at IS NOT NULL AND expires_at <= ?",
             nowMs, map = ::row)
 
-    fun deleteById(id: String) = db.exec("DELETE FROM caps WHERE id=?", id)
+    fun deleteById(id: String) = write { db.exec("DELETE FROM caps WHERE id=?", id) }
 
     private fun row(r: dev.connect.core.storage.Row) = Grant(
         id = r.str(0)!!, subject = r.str(1)!!, obj = r.str(2)!!, cap = r.str(3)!!, mode = GrantMode.valueOf(r.str(4)!!),

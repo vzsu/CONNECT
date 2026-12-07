@@ -268,7 +268,7 @@ class ChaosTest {
         val stalls = samples.windowed(5).count { w -> w.first() == w.last() && w.last() < size }
         assertEquals(0, stalls, "progress samples $samples")
         // The pacer keeps the bottleneck queue short, so control traffic is not stuck behind seconds of bulk.
-        assertTrue(ctl.max() < 2_000.0, "control latency under load up to ${ctl.max()} ms")
+        assertTrue(ctl.max() < 2_000.0, "control latency under load up to ${ctl.max()} ms; per second: ${ctl.map { it.toInt() }}")
         report("SLOW_LINK", "1.2 MB at 1 Mbit/s in ${samples.size} s; control under load p50 ${"%.0f".format(pct(ctl, .5))} ms max ${"%.0f".format(ctl.max())} ms")
     }
 
@@ -334,7 +334,12 @@ class ChaosTest {
         val seqs = ticks.map { it.env.seq }
         assertEquals(seqs.sorted().distinct(), seqs, "a reordered realtime message is dropped, never delivered after a newer one")
         val dropped = 400 - ticks.size
-        assertTrue(dropped in 1..120, "$dropped of 400 dropped at 10% reorder")
+        val why = phone.node.realtimeDrops() + ("overwrittenAtSender" to (pc.node.transport.stats().peers[phone.node.selfId]?.realtimeOverwritten ?: 0))
+        val truth = pc.node.clock.nowMicros() - phone.node.clock.nowMicros()
+        val est = phone.node.clock.nowInPeerFrame(pc.node.selfId) - phone.node.clock.nowMicros()
+        println("CHAOS REORDER drops: $why; delivered age p50 ${"%.1f".format(pct(ticks.map { it.ageMs }, .5))} max ${"%.1f".format(ticks.maxOf { it.ageMs })} ms; " +
+            "phone's offset estimate off by ${(est - truth) / 1000.0} ms, claims ±${phone.node.clock.errorMicros(pc.node.selfId) / 1000.0} ms; status ${phone.node.clock.status(pc.node.selfId)}")
+        assertTrue(dropped in 1..120, "$dropped of 400 dropped at 10% reorder: $why")
         report("REORDER", "12 MB bulk reassembled, hash ok; realtime $dropped/400 late arrivals dropped, delivery strictly in order")
     }
 
@@ -421,6 +426,7 @@ class ChaosTest {
         firstUp(phone)
         eventually(what = "clock synced") { pc.node.clock.isSynced(phone.node.selfId) }
         val offsetBefore = pc.node.clock.nowInPeerFrame(phone.node.selfId) - pc.node.clock.nowMicros()
+        val errBefore = pc.node.clock.errorMicros(phone.node.selfId)
 
         val size = 30 * 1024 * 1024
         val src = randomFile(pc.dir.resolve("out"), "jump.bin", size, seed = 1212)
@@ -439,10 +445,14 @@ class ChaosTest {
         awaitState(pc, t.transferId, TransferState.COMPLETE, 60_000); awaitState(phone, t.transferId, TransferState.COMPLETE)
         assertLanded(src, phone, t.transferId)
         assertTrue(idAfter > idBefore, "ids stay sortable across a backwards jump ($idBefore → $idAfter)")
-        assertTrue(ticksForward.size >= 45 && ticksBack.size >= 45, "realtime still flows: ${ticksForward.size}, ${ticksBack.size} of 50")
+        assertTrue(ticksForward.size >= 45 && ticksBack.size >= 45, "realtime still flows: ${ticksForward.size}, ${ticksBack.size} of 50; receiver drops ${phone.node.realtimeDrops()}")
         assertTrue(ctl.max() < 200.0, "control latency ${ctl.max()} ms")
         val offsetAfter = pc.node.clock.nowInPeerFrame(phone.node.selfId) - pc.node.clock.nowMicros()
-        assertTrue(abs(offsetAfter - offsetBefore) < 5_000, "peer clock offset unchanged (monotonic): ${offsetBefore}µs → ${offsetAfter}µs")
+        val errAfter = pc.node.clock.errorMicros(phone.node.selfId)
+        // The true offset never changes here (both clocks are monotonic), and each estimate is guaranteed within its
+        // reported error of it — so the two may differ by at most the sum. A jump that leaked in would be ~1 h.
+        assertTrue(abs(offsetAfter - offsetBefore) <= errBefore + errAfter,
+            "peer clock offset unchanged (monotonic): ${offsetBefore}µs ±$errBefore → ${offsetAfter}µs ±$errAfter")
         assertTrue(phone.ctl.ups.tryReceive().isFailure && pc.node.isConnected(phone.node.selfId), "no session churn")
         // A file created after the jump back still lists after the one created before it (queue order by id).
         val t2 = pc.files.send(randomFile(pc.dir.resolve("out"), "after.bin", 1000, seed = 1213).toString(), phone.node.selfId)

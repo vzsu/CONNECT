@@ -17,7 +17,14 @@ interface Transport {
     /** Route by `env.cls`: REALTIME → datagram slot, CONTROL → ordered stream, BULK → paced stream. */
     suspend fun send(peer: NodeId, env: Envelope)
 
+    /** REALTIME and CONTROL frames, in arrival order. */
     val incoming: Flow<Pair<NodeId, Envelope>>
+
+    /**
+     * BULK frames, in arrival order — consumed separately so bulk handling never delays [incoming]. A transport that
+     * does not split its lanes delivers bulk on [incoming] and leaves this empty.
+     */
+    val incomingBulk: Flow<Pair<NodeId, Envelope>> get() = kotlinx.coroutines.flow.emptyFlow()
 
     /** Peers with an authenticated link right now. */
     val links: StateFlow<Set<NodeId>>

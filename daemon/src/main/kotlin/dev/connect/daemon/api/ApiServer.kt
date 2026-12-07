@@ -1,6 +1,5 @@
 package dev.connect.daemon.api
 
-import dev.connect.core.time.WallClock
 import dev.connect.api.model.ApiJson
 import dev.connect.api.model.ApiPaths
 import dev.connect.api.model.EventDto
@@ -234,7 +233,10 @@ class TopicFilter private constructor(private val patterns: List<Regex>?) {
     }
 }
 
-/** Remembers the reply to a mutating request by its `Idempotency-Key` for ten minutes, so a retry replays it. */
+/**
+ * Remembers the reply to a mutating request by its `Idempotency-Key` for ten minutes, so a retry replays it.
+ * Ages are monotonic: a wall clock stepping forward an hour must not expire every key and re-run a retried send.
+ */
 class IdempotencyCache(private val ttlMs: Long = 10 * 60_000, private val max: Int = 1000) {
     private class Entry(val reply: Reply, val at: Long)
     private val map = object : LinkedHashMap<String, Entry>(64, 0.75f, true) {
@@ -243,11 +245,11 @@ class IdempotencyCache(private val ttlMs: Long = 10 * 60_000, private val max: I
 
     @Synchronized fun get(key: String): Reply? {
         val e = map[key] ?: return null
-        if (WallClock.nowMs() - e.at > ttlMs) { map.remove(key); return null }
+        if ((System.nanoTime() - e.at) / 1_000_000 > ttlMs) { map.remove(key); return null }
         return e.reply
     }
 
-    @Synchronized fun put(key: String, r: Reply) { map[key] = Entry(r, WallClock.nowMs()) }
+    @Synchronized fun put(key: String, r: Reply) { map[key] = Entry(r, System.nanoTime()) }
 }
 
 /**

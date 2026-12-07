@@ -16,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -210,10 +211,9 @@ class LoopbackTransport internal constructor(
 ) : Transport {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val peers = ConcurrentHashMap<NodeId, Peer>()
-    private val _incoming = MutableSharedFlow<Pair<NodeId, Envelope>>(
-        extraBufferCapacity = 4096, onBufferOverflow = BufferOverflow.SUSPEND,
-    )
-    override val incoming: SharedFlow<Pair<NodeId, Envelope>> = _incoming
+    private val lanes = InboundLanes(bulkCapacity = kotlinx.coroutines.channels.Channel.UNLIMITED)
+    override val incoming: Flow<Pair<NodeId, Envelope>> = lanes.priorityFlow
+    override val incomingBulk: Flow<Pair<NodeId, Envelope>> = lanes.bulkFlow
     private val _links = MutableStateFlow<Set<NodeId>>(emptySet())
     override val links: StateFlow<Set<NodeId>> = _links
 
@@ -234,7 +234,7 @@ class LoopbackTransport internal constructor(
             override fun sendDatagram(frame: ByteArray) = link.datagram(frame)
             override suspend fun writeControl(frame: ByteArray) = link.control(Framing.prefix(frame))
             override suspend fun writeBulk(bytes: ByteArray, off: Int, len: Int) = link.bulk(bytes, off, len)
-        }, BulkPacer(initialBps = 10_000_000L).also { it.enabled = pacingEnabled }, scope)
+        }, BulkPacer().also { it.enabled = pacingEnabled }, scope)
         val prober = scope.launch {
             var n = 0L
             while (isActive) {
@@ -274,11 +274,11 @@ class LoopbackTransport internal constructor(
                 val now = System.nanoTime() / 1000
                 val rtt = now - env.ts
                 p.rtt.add(now, rtt)
-                p.scheduler.pacer.onLatencySample(rtt, p.rtt.baseline)
+                p.scheduler.pacer.onLatencySample(rtt, p.rtt.baseline, sentAtMicros = env.ts)
                 return
             }
         }
-        if (!_incoming.tryEmit(from to env)) scope.launch { _incoming.emit(from to env) }
+        lanes.offer(from, env, mayBlock = false)
     }
 
     override suspend fun send(peer: NodeId, env: Envelope) {

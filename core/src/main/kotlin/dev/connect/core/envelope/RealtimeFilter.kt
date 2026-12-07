@@ -16,6 +16,9 @@ class RealtimeFilter(private val stalenessBudgetMicros: Long = DEFAULT_STALENESS
 
     @Volatile var accepted = 0L; private set
     @Volatile var dropped = 0L; private set
+    @Volatile var duplicates = 0L; private set
+    @Volatile var outOfOrder = 0L; private set
+    @Volatile var stale = 0L; private set
 
     /**
      * @param localTsOfMessage the message's `ts` converted into the local frame, or null if the clock is not synced
@@ -26,11 +29,11 @@ class RealtimeFilter(private val stalenessBudgetMicros: Long = DEFAULT_STALENESS
         val perSender = highest.getOrPut(env.from) { HashMap(8) }
         val slot = perSender.getOrPut(env.type) { longArrayOf(Long.MIN_VALUE) }
         val last = slot[0]
-        if (env.seq == last) { dropped++; return Verdict.DROP_DUPLICATE }
-        if (env.seq < last) { dropped++; return Verdict.DROP_OUT_OF_ORDER }
+        if (env.seq == last) { dropped++; duplicates++; return Verdict.DROP_DUPLICATE }
+        if (env.seq < last) { dropped++; outOfOrder++; return Verdict.DROP_OUT_OF_ORDER }
         slot[0] = env.seq // advance even when stale: anything older is staler still
         if (localTsOfMessage != null && nowLocalMicros - localTsOfMessage > stalenessBudgetMicros) {
-            dropped++
+            dropped++; stale++
             return Verdict.DROP_STALE
         }
         accepted++

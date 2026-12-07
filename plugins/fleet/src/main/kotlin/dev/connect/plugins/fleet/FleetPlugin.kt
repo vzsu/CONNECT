@@ -1,6 +1,5 @@
 package dev.connect.plugins.fleet
 
-import dev.connect.core.time.WallClock
 import dev.connect.core.envelope.Envelope
 import dev.connect.core.envelope.NodeId
 import dev.connect.core.envelope.PluginDecl
@@ -69,7 +68,8 @@ class FleetPlugin(private val probe: FleetProbe) : Plugin {
     private lateinit var ctx: PluginContext
     private val remote = ConcurrentHashMap<NodeId, FleetState>()
     private var watcher: Job? = null
-    @Volatile private var lastSentAt = 0L
+    // Monotonic: on the wall clock, a step back of an hour would hold the next update for an hour.
+    @Volatile private var lastSentNanos = Long.MIN_VALUE / 2
     @Volatile private var pending: Job? = null
 
     override suspend fun onStart(ctx: PluginContext) {
@@ -88,11 +88,11 @@ class FleetPlugin(private val probe: FleetProbe) : Plugin {
 
     /** On change, at most once per 30 s; a change inside the window is sent when the window closes (latest wins). */
     private fun publish() {
-        val now = WallClock.nowMs()
-        val wait = MIN_INTERVAL_MS - (now - lastSentAt)
-        if (wait <= 0) { lastSentAt = now; broadcast(); return }
+        val now = System.nanoTime()
+        val wait = MIN_INTERVAL_MS - (now - lastSentNanos) / 1_000_000
+        if (wait <= 0) { lastSentNanos = now; broadcast(); return }
         if (pending?.isActive == true) return
-        pending = ctx.scope.launch { delay(wait); lastSentAt = WallClock.nowMs(); broadcast() }
+        pending = ctx.scope.launch { delay(wait); lastSentNanos = System.nanoTime(); broadcast() }
     }
 
     private fun broadcast() {

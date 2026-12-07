@@ -1,3 +1,5 @@
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmCompilerOptions
@@ -14,6 +16,10 @@ plugins {
 }
 
 val androidEnabled = gradle.extensions.extraProperties["connect.androidEnabled"] as Boolean
+
+// One test task at a time across modules (see the Test configuration below).
+abstract class TestSlot : BuildService<BuildServiceParameters.None>
+val testSlot = gradle.sharedServices.registerIfAbsent("testSlot", TestSlot::class) { maxParallelUsages.set(1) }
 
 subprojects {
     group = "dev.connect"
@@ -37,12 +43,18 @@ subprojects {
         }
     }
     tasks.withType<Test>().configureEach {
+        // Latency and throughput assertions (NFR-2, the chaos suite) time real threads: test tasks take turns
+        // instead of sharing the CPU with another module's suite. Compilation stays parallel.
+        usesService(testSlot)
         maxHeapSize = "1g"
         testLogging {
             events("failed", "skipped")
             exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
             showStandardStreams = providers.gradleProperty("connect.showTestOutput").isPresent
         }
+        // `-Dconnect.x=y` on the Gradle command line reaches the test JVM (e.g. connect.chaos.longDropMs=120000).
+        System.getProperties().stringPropertyNames().filter { it.startsWith("connect.") }
+            .forEach { systemProperty(it, System.getProperty(it)) }
     }
 }
 
