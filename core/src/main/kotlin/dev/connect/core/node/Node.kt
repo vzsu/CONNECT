@@ -464,7 +464,8 @@ class Node(
         }
     }
 
-    internal fun pairingInfo() = PairingInfo(selfId, displayName, platform, isAdmin, managingAdminKey(), keys.identity.publicKey)
+    /** What this node presents during pairing. */
+    fun pairingInfo() = PairingInfo(selfId, displayName, platform, isAdmin, managingAdminKey(), keys.identity.publicKey)
 
     fun pairingJson(a: PairingAttempt) = buildJsonObject {
         put("id", a.id); put("sas", a.sas); put("peer", a.peer.nodeId); put("name", a.peer.displayName)
@@ -499,7 +500,11 @@ class Node(
 
     suspend fun rejectPairing(id: String) { pairings.remove(id)?.reject() }
 
-    internal fun completePairing(info: PairingInfo, address: PeerAddress) {
+    /**
+     * Persists a completed pairing. Called by the transport once both humans confirmed the SAS; also usable for a
+     * pairing completed out of band (test harnesses, a future USB rung) — the caller must have verified the key.
+     */
+    fun completePairing(info: PairingInfo, address: PeerAddress) {
         val existing = peers.get(info.nodeId)
         if (existing != null && !existing.staticKey.contentEquals(info.staticKey) && !existing.needsRepair) {
             throw dev.connect.core.session.crypto.KeyChangedException(info.nodeId)
