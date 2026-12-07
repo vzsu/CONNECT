@@ -139,6 +139,7 @@ class ConnectClient(val port: Int, private val token: String, private val host: 
     suspend fun health() = call(HttpMethod.Get, "/v1/health", HealthView.serializer())
     suspend fun node() = call(HttpMethod.Get, "/v1/node", NodeInfo.serializer())
     suspend fun setRole(admin: Boolean) = call(HttpMethod.Put, "/v1/node/role", NodeInfo.serializer(), enc(RoleRequest(admin)))
+    suspend fun shutdown() = call(HttpMethod.Post, "/v1/node/shutdown", Ack.serializer())
     suspend fun openApi() = call(HttpMethod.Get, "/v1/openapi.json", JsonObject.serializer())
 
     // ------------------------------------------------------------------------------------------ devices

@@ -53,6 +53,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.launch
 
 /** The REST surface of local-api-cli.md, plus the few extras the UIs need (pairings, prompts, role, connect, diagnose). */
 class Routes(private val d: Daemon, private val server: ApiServer) {
@@ -69,6 +70,10 @@ class Routes(private val d: Daemon, private val server: ApiServer) {
             response = StateSnapshot.serializer()) { reply(snapshot()) }
         op(get, "/v1/health", "Daemon liveness and plugin health", "state", response = HealthView.serializer()) { reply(health()) }
         op(get, "/v1/node", "This node", "state", response = NodeInfo.serializer()) { reply(nodeInfo()) }
+        op(post, "/v1/node/shutdown", "Stop the daemon (`connect daemon stop`)", "state", response = Ack.serializer()) {
+            d.scope.launch { kotlinx.coroutines.delay(200); d.options.onShutdownRequest() }
+            reply(Ack(true, "stopping"))
+        }
         op(put, "/v1/node/role", "Make this node the fleet admin, or a member", "state",
             request = RoleRequest.serializer(), response = NodeInfo.serializer()) {
             node.setRole(body<RoleRequest>().admin); reply(nodeInfo())

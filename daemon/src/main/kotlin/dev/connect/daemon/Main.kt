@@ -51,6 +51,7 @@ fun main(args: Array<String>) {
             discovery = { JmdnsDiscovery(it) },
             apiPort = opts["api-port"]?.toInt(),
             listenPort = opts["port"]?.toInt(),
+            onShutdownRequest = { exitProcess(0) },
         ),
     )
     Runtime.getRuntime().addShutdownHook(Thread { runBlocking { daemon.stop() } })

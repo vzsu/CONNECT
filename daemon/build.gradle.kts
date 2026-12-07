@@ -7,6 +7,7 @@ plugins {
 // daemon/ — the headless runner: core + plugins + local API (Ktor). The same Daemon class runs inside the Android
 // foreground service; the desktop-only pieces (jmdns, JDBC SQLite, file secret store) are excluded there.
 dependencies {
+    runtimeOnly(libs.slf4j.nop) // Ktor logs through SLF4J; our own logger reports what matters
     api(project(":core"))
     api(project(":api-model"))
     api(project(":plugins:files"))
@@ -37,6 +38,9 @@ dependencies {
 application {
     mainClass.set("dev.connect.daemon.MainKt")
     applicationName = "connectd"
+    // daemon-and-shell.md: ZGC from the first commit — sub-millisecond pauses; switching collectors later
+    // invalidates every latency measurement taken before.
+    applicationDefaultJvmArgs = listOf("-XX:+UseZGC", "-Xmx512m", "-XX:MaxDirectMemorySize=128m", "-Djava.net.preferIPv4Stack=false")
 }
 
 tasks.test {

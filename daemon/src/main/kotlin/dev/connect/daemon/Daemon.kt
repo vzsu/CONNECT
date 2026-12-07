@@ -36,6 +36,8 @@ class DaemonOptions(
     /** Overrides `[node] port`; 0 = ephemeral (tests). */
     val listenPort: Int? = null,
     val mac: String? = null,
+    /** `POST /v1/node/shutdown`: the desktop exits the process; Android stops the foreground service. */
+    val onShutdownRequest: () -> Unit = {},
 )
 
 /**
@@ -59,6 +61,8 @@ class Daemon(val options: DaemonOptions) {
     )
     val api = ApiServer(this, options.home, options.apiPort ?: config.node.int("api_port", dev.connect.api.model.ApiPaths.DEFAULT_PORT))
     val startedAt = System.currentTimeMillis()
+    /** Daemon-level background work (not tied to a plugin or the node). */
+    val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
 
     suspend fun start() {
         api.start()                                              // 4. local API + token file
@@ -68,6 +72,7 @@ class Daemon(val options: DaemonOptions) {
     suspend fun stop() {
         runCatching { node.stop() }.onFailure { log.warn("node stop: ${it.message}") }
         api.stop()
+        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
     }
 
     private fun loadConfig(): Config {

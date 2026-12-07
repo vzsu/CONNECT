@@ -166,3 +166,15 @@ tasks.register("verifyArchitecture") {
     group = "verification"
     dependsOn(checkModuleBoundaries, checkDesignTokens, checkMotion)
 }
+
+// --- Desktop distribution: bin/connect + bin/connectd sharing one lib/ ------------------------------------------
+// `connect daemon start` finds `connectd` next to itself through -Dconnect.appHome.
+val installDesktop by tasks.registering(Sync::class) {
+    group = "distribution"
+    description = "Installs the CLI and the daemon side by side into build/install/connect"
+    dependsOn(":cli:installDist", ":daemon:installDist")
+    from(project(":cli").layout.buildDirectory.dir("install/connect"))
+    from(project(":daemon").layout.buildDirectory.dir("install/connectd"))
+    into(layout.buildDirectory.dir("install/connect"))
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
