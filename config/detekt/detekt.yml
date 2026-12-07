@@ -1,0 +1,31 @@
+# detekt — on top of the default rule set (--build-upon-default-config). Only deviations are listed here.
+# Findings that predate detekt's adoption are recorded in baseline.xml; any new finding fails the build.
+# Regenerate the baseline only when removing entries: ./gradlew detektBaseline
+build:
+  maxIssues: 0
+
+config:
+  validation: true
+
+style:
+  MaxLineLength:
+    # The same limit ktlint enforces (.editorconfig).
+    maxLineLength: 160
+  MagicNumber:
+    # Tests state their numbers inline on purpose; ui-tokens is where design numbers get their names.
+    excludes: ['**/test/**', '**/*Test/**', '**/testFixtures/**', '**/*.kts', '**/ui-tokens/**']
+    ignorePropertyDeclaration: true
+    # Unit conversions (µs/ms/s, bytes) and byte-level shifts/masks.
+    ignoreNumbers: ['-1', '0', '1', '2', '8', '16', '24', '32', '64', '255', '1000', '1024', '1000000']
+
+naming:
+  FunctionNaming:
+    # Composables are PascalCase by Compose convention; test names are sentences in backticks.
+    ignoreAnnotated: ['Composable']
+    excludes: ['**/test/**', '**/*Test/**', '**/testFixtures/**']
+
+complexity:
+  LongParameterList:
+    # Defaulted parameters are optional knobs (Compose components, constructors with defaults), not required inputs.
+    ignoreDefaultParameters: true
+    ignoreAnnotated: ['Composable']

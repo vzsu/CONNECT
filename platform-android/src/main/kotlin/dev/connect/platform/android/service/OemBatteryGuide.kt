@@ -1,6 +1,5 @@
 package dev.connect.platform.android.service
 
-import androidx.core.net.toUri
 import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
@@ -9,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.core.net.toUri
 
 /**
  * foreground-service.md "OEM-specific killing — the part that actually decides whether this works". Each vendor

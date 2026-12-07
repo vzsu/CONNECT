@@ -248,10 +248,17 @@ class ConnectService : LifecycleService() {
         fun str(k: String) = (data?.get(k) as? JsonPrimitive)?.content
         when {
             e.topic == "pairing.request" || (e.topic == "pairing.started" && str("initiator") == "false") ->
-                notifications.request("pair-${str("id")}", "Pair with ${str("name") ?: "a device"}?", "Code ${str("sas") ?: ""} — check it matches the other screen, then confirm in CONNECT.")
+                notifications.request(
+                    "pair-${str("id")}", "Pair with ${str("name") ?: "a device"}?",
+                    "Code ${str("sas") ?: ""} — check it matches the other screen, then confirm in CONNECT.",
+                )
             e.topic == "pairing.complete" || e.topic == "pairing.failed" -> notifications.clearRequest("pair-${str("id")}")
-            e.topic == "cap.prompt" -> notifications.request("prompt-${str("id")}", "${str("name") ?: "A device"} asks for ${str("cap") ?: "access"}", "Open CONNECT to allow or deny.")
-            e.topic.startsWith("files.") && e.topic.endsWith(".offer") -> notifications.request("offer-${str("promptId")}", "Incoming file", "Open CONNECT to accept it.")
+            e.topic == "cap.prompt" ->
+                notifications.request(
+                    "prompt-${str("id")}", "${str("name") ?: "A device"} asks for ${str("cap") ?: "access"}", "Open CONNECT to allow or deny.",
+                )
+            e.topic.startsWith("files.") && e.topic.endsWith(".offer") ->
+                notifications.request("offer-${str("promptId")}", "Incoming file", "Open CONNECT to accept it.")
         }
         if (e.topic.startsWith("session.") || e.topic.startsWith("files.") || e.topic.startsWith("device.")) refresh()
     }

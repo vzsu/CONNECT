@@ -77,7 +77,9 @@ class EnvelopeTest {
 
     @Test fun `realtime filter drops duplicates, reordering and stale input`() {
         val f = RealtimeFilter()
-        fun e(seq: Long) = env(0, StreamClass.REALTIME).let { Envelope(id = it.id, from = "p", type = "input.motion", cap = "input.inject", cls = StreamClass.REALTIME, seq = seq) }
+        fun e(seq: Long) = env(0, StreamClass.REALTIME).let {
+            Envelope(id = it.id, from = "p", type = "input.motion", cap = "input.inject", cls = StreamClass.REALTIME, seq = seq)
+        }
         assertEquals(RealtimeFilter.Verdict.ACCEPT, f.check(e(1), null, 0))
         assertEquals(RealtimeFilter.Verdict.DROP_DUPLICATE, f.check(e(1), null, 0))
         assertEquals(RealtimeFilter.Verdict.ACCEPT, f.check(e(5), null, 0))

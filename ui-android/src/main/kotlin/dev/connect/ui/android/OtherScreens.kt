@@ -38,9 +38,19 @@ fun TransfersScreen(state: StateSnapshot, controller: ConnectController, back: (
         items(state.transfers, key = { it.transferId }) { t ->
             TransferRow(t, progress[t.transferId], peerName(state, t.peer)) {
                 if (!t.done) Row(horizontalArrangement = Arrangement.spacedBy(ConnectTokens.Space.s)) {
-                    if (t.state == "PAUSED") ActionPill("Resume", { controller.act("t:${t.transferId}", "Couldn't resume") { transferAction(t.transferId, "resume") } }, compact = true)
-                    else ActionPill("Pause", { controller.act("t:${t.transferId}", "Couldn't pause") { transferAction(t.transferId, "pause") } }, compact = true)
-                    ActionPill("Cancel", { controller.act("t:${t.transferId}", "Couldn't cancel") { transferAction(t.transferId, "cancel") } }, compact = true, destructive = true)
+                    if (t.state == "PAUSED") {
+                        ActionPill(
+                            "Resume", { controller.act("t:${t.transferId}", "Couldn't resume") { transferAction(t.transferId, "resume") } }, compact = true,
+                        )
+                    } else {
+                        ActionPill(
+                            "Pause", { controller.act("t:${t.transferId}", "Couldn't pause") { transferAction(t.transferId, "pause") } }, compact = true,
+                        )
+                    }
+                    ActionPill(
+                        "Cancel", { controller.act("t:${t.transferId}", "Couldn't cancel") { transferAction(t.transferId, "cancel") } },
+                        compact = true, destructive = true,
+                    )
                 }
             }
         }
@@ -56,7 +66,10 @@ fun AddDeviceScreen(controller: ConnectController, back: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(ConnectTokens.Space.m), verticalArrangement = Arrangement.spacedBy(ConnectTokens.Space.l)) {
         BackRow("Add device", back)
         Section("By address") {
-            Body("If a device doesn't appear under Nearby (some routers block discovery), enter the address shown by `connect status` on that device.", secondary = true)
+            Body(
+                "If a device doesn't appear under Nearby (some routers block discovery), enter the address shown by `connect status` on that device.",
+                secondary = true,
+            )
             TextInput(text, { text = it }, "192.168.1.20:47700", onDone = { address?.let { a -> controller.act("pair:addr", "Pairing failed") { pair(a) } } })
             Row(horizontalArrangement = Arrangement.spacedBy(ConnectTokens.Space.s)) {
                 ActionPill(if ("pair:addr" in busy) "Pairing…" else "Pair", { address?.let { a -> controller.act("pair:addr", "Pairing failed") { pair(a) } } },
@@ -94,7 +107,11 @@ fun SettingsScreen(state: StateSnapshot, platform: PlatformActions, go: (Route) 
             Card {
                 KeyValue("Battery optimisation", if (battery.ignoringOptimizations) "Off for CONNECT" else "On")
                 if (!battery.ignoringOptimizations) {
-                    Body("Android pauses apps in the background to save battery. CONNECT needs to keep a quiet connection open so your devices can reach this one with the screen off.", secondary = true)
+                    Body(
+                        "Android pauses apps in the background to save battery. CONNECT needs to keep a quiet connection open so your devices can " +
+                            "reach this one with the screen off.",
+                        secondary = true,
+                    )
                     ActionPill("Allow in background", platform::requestBatteryExemption, glyph = Glyphs.BATTERY)
                 }
                 ToggleRow("Start when the phone starts", battery.startOnBoot, platform::setStartOnBoot)

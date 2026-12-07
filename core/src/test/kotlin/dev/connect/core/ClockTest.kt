@@ -26,7 +26,7 @@ class ClockTest {
         }
         assertTrue(a.isSynced("b"))
         val err = abs(a.nowInPeerFrame("b") - b.nowMicros())
-        println("clock error after 8 samples: ${err} us (reported bound ${a.errorMicros("b")} us)")
+        println("clock error after 8 samples: $err us (reported bound ${a.errorMicros("b")} us)")
         assertTrue(err < 8_000, "error $err us")
         assertTrue(err <= a.errorMicros("b") + 1, "true error within the reported bound")
         // Converting a peer timestamp back to local time inverts the offset.

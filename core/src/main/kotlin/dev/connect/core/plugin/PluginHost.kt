@@ -239,7 +239,7 @@ class PluginHost(
     }
 
     fun envelope(from: NodeId, nowMicros: Long, type: String, cap: String, cls: StreamClass, payload: ByteArray,
-                 to: NodeId?, corr: String?): Envelope {
+        to: NodeId?, corr: String?): Envelope {
         val s = seq.getOrPut(type) { java.util.concurrent.atomic.AtomicLong() }.getAndIncrement()
         return Envelope(id = dev.connect.core.envelope.Ulid.next(), from = from, to = to, type = type, cap = cap, cls = cls,
             seq = s, ts = nowMicros, corr = corr, payload = payload)
@@ -276,7 +276,7 @@ class PluginHost(
 
     suspend fun command(pluginId: String, name: String, args: JsonObject): JsonElement? {
         val e = entries[pluginId] ?: throw NoSuchElementException("no plugin $pluginId")
-        if (e.health is PluginHealth.Failed) throw IllegalStateException("plugin $pluginId is failed")
+        check(e.health !is PluginHealth.Failed) { "plugin $pluginId is failed" }
         return e.plugin.command(name, args)
     }
 }

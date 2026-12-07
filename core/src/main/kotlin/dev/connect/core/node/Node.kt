@@ -1,6 +1,5 @@
 package dev.connect.core.node
 
-import dev.connect.core.time.WallClock
 import dev.connect.core.config.Config
 import dev.connect.core.discovery.Announcement
 import dev.connect.core.discovery.Backoff
@@ -45,6 +44,7 @@ import dev.connect.core.session.crypto.SigningKey
 import dev.connect.core.storage.CoreSchema
 import dev.connect.core.storage.Db
 import dev.connect.core.storage.SqlDriverFactory
+import dev.connect.core.time.WallClock
 import dev.connect.core.transport.ConnectingTransport
 import dev.connect.core.transport.KeyCheck
 import dev.connect.core.transport.PairingAttempt
@@ -80,7 +80,7 @@ import java.util.concurrent.ConcurrentHashMap
 /** A signed revocation — like a grant, it must verify against the object's admin key. */
 @Serializable
 data class Revocation(val subject: String, val obj: String, val cap: String, val issuedAt: Long, val issuedBy: String,
-                      val signature: ByteArray = ByteArray(0)) {
+    val signature: ByteArray = ByteArray(0)) {
     fun canonical(): ByteArray = ByteArrayOutputStream().also { bos ->
         DataOutputStream(bos).use { o ->
             listOf("connect-revoke-v1", subject, obj, cap, issuedBy).forEach { val b = it.toByteArray(); o.writeInt(b.size); o.write(b) }
@@ -490,7 +490,7 @@ class Node(
 
     /** Initiator side of FR-1.2: returns once the SAS is known; the user then confirms on both screens. */
     suspend fun pair(address: PeerAddress): PairingAttempt {
-        val t = transport as? ConnectingTransport ?: throw IllegalStateException("this transport cannot pair")
+        val t = transport as? ConnectingTransport ?: error("this transport cannot pair")
         val a = t.pair(address)
         pairings[a.id] = a
         events.emit("pairing.started", pairingJson(a))

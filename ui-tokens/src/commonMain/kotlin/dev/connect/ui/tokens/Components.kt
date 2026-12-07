@@ -213,7 +213,7 @@ fun ActionPill(
 
 /**
  * Transfer or task progress. Each new [fraction] is reached by straight-line interpolation over
- * [Motion.progressLinearMillis] — computed per frame here rather than through an animation spec, so there is no
+ * [Motion.PROGRESS_LINEAR_MILLIS] — computed per frame here rather than through an animation spec, so there is no
  * easing and no overshoot. The bar is drawn in the draw phase; progress updates never recompose the caller.
  */
 @Composable
@@ -233,7 +233,7 @@ fun ProgressPill(
             shown.floatValue = target
             return@LaunchedEffect
         }
-        val span = Motion.progressLinearMillis * 1_000_000L
+        val span = Motion.PROGRESS_LINEAR_MILLIS * 1_000_000L
         val start = withFrameNanos { it }
         var now = start
         while (now - start < span) {

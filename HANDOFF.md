@@ -1,73 +1,146 @@
 # Handoff — where the build stands
 
-Branch `ccr-7ce02bb4-fhyu2x`. Spec: `CONNECT/` (46 docs; the roadmap in `CONNECT/10-roadmap/phases.md` is binding:
-no phase starts until the previous phase's exit criteria are met **with evidence**).
+Branch `ccr-7ce02bb4-fhyu2x`. Spec: `CONNECT/` (the roadmap in `CONNECT/10-roadmap/phases.md` is binding: no phase
+starts until the previous phase's exit criteria are met **with evidence**).
 
-## Done and passing
+**Status:** Phase 0 and Phase 1 software is complete and green on the simulated link (`LoopbackTransport`) and on real
+loopback sockets. **The hardware exit criteria are not met**: nothing has run on a real Windows PC and Android phone
+yet. Phase 2 (clipboard, input, Shizuku) must not start until they are.
 
-- Phase 0/1 code: envelope/CBOR/framing, loopback + TCP/UDP transport with QoS pacer, Noise pairing (SAS), signed
-  capability grants, plugin host, files plugin (FastCDC, resume, dedup), daemon + local API (127.0.0.1:47600), CLI,
-  Android service (`platform-android`), Android UI (`ui-android`), app (`android-app`), design tokens (`ui-tokens`).
-- `./gradlew test` for core, daemon, cli, ui-tokens, platform-android, ui-android, android-app, and
-  `FilesPluginTest`: green. `verifyArchitecture` (module boundaries, design tokens, motion, wall clock, Android API 26
-  floor): green. Android Lint: 0 issues. Debug APK: `./gradlew :android-app:assembleDebug`.
-- Phone ↔ PC end to end under Robolectric (`android-app/src/test/.../PhoneToPcTest.kt`): pairing with matching SAS,
-  FGS type, Keystore-encrypted secrets, both-direction transfers via the real share Intent, locks, pause/resume.
-- Screens rendered in both themes: `docs/screens/`.
+## Commands
 
-## This session (last commit)
+```bash
+export ANDROID_HOME=/path/to/android-sdk          # without it, only the JVM modules build
+./gradlew assemble installDesktop :android-app:assembleDebug   # build (CI job "build")
+./gradlew test -Pconnect.excludeChaos             # unit + integration tests (CI job "unit-tests")
+./gradlew :plugins:files:test --tests '*ChaosTest*' -Pconnect.showTestOutput   # chaos suite (CI job "chaos-tests")
+./gradlew checkModuleBoundaries checkWallClock checkAndroidApi                 # CI job "module-boundaries"
+./gradlew ktlintCheck detekt checkDesignTokens checkMotion :android-app:lintDebug :ui-android:lintDebug  # CI "lint"
+./gradlew ktlintFormat                            # auto-fix style
+# Full 120 s LONG_DROP (CI runs it compressed to 30 s):
+./gradlew :plugins:files:test --tests '*ChaosTest*LONG_DROP*' -Dconnect.chaos.longDropMs=120000 --rerun
+```
 
-- `WallClock` seam (`core/.../time/WallClock.kt`); every interval now uses `System.nanoTime()`; `checkWallClock`
-  forbids direct wall-clock reads; ULIDs stay sortable across a backwards clock step.
-- `Plugin.onCapsChanged` hook: a revoked grant stops a transfer cleanly ("Permission removed", manifest kept) and a
-  re-grant resumes it. Disk full → `FAILED` "Not enough space — N needed" on both sides, `.part` kept; `resume` now
-  retries a FAILED send from the kept `.part`. A re-offer of an ACTIVE transfer resumes instead of being rejected.
-- Loopback link: named profiles (`LinkProfiles`), bulk reorder modelled as TCP head-of-line delay (it used to corrupt
-  the byte stream), jitter keeps FIFO order.
-- Pacer (`core/.../transport/qos/Qos.kt` `BulkPacer.onLatencySample`): jitter-aware (RFC 3550 jitter, wider
-  current-delay filter, target 1.5× jitter). **Not yet enough** — see below.
-- `plugins/files/src/test/.../ChaosTest.kt`: the twelve chaos scenarios.
+`--rerun` forces a test task that Gradle considers up to date. Test tasks across modules run one at a time (a shared
+build service), because the latency assertions time real threads.
 
-## Open — ChaosTest results (3 pass, 6 fail; these are real bugs, not flaky tests)
+## What exists
 
-| Scenario | Status | Diagnosis so far |
-|---|---|---|
-| CAP_REVOKED | pass | |
-| ASYMMETRIC | pass | error bound never exceeded (22 ms reported vs 17–20 ms actual offset error) |
-| DISK_FULL | pass | |
-| FLAKY_WIFI | **fail** | bulk stalls ACTIVE on `LinkProfiles.BAD_WIFI` |
-| BRIEF_DROP / LONG_DROP | **fail** | bulk too slow on TYPICAL_WIFI (±8 ms jitter); LONG_DROP once stuck OFFERED after reconnect |
-| SLOW_LINK | **fail** | 1.2 MB at 1 Mbit/s CONGESTED (±60 ms jitter, 8% loss) > 60 s |
-| REORDER | **fail** | 269/400 realtime dropped at 10% reorder; expected ≲ 15% |
-| CLOCK_JUMP | **fail** | only assertion failing: 43/50 realtime ticks during the bulk transfer (threshold 45) |
+- **Core:** envelope, CBOR, framing, `LoopbackTransport` (named link profiles, jitter, loss, reorder, partitions),
+  `NetTransport` (TCP control + paced TCP bulk + UDP realtime, see ADR-004), Noise XX pairing with a 6-digit SAS and
+  IK reconnect, signed capability grants with a cached `GrantStore`, plugin host, clock sync, `WallClock` seam.
+- **Plugins:** files (FastCDC, BLAKE3, receiver-authoritative resume, dedup, adaptive piece size), ping, fleet.
+- **Desktop:** daemon + local API on 127.0.0.1:47600 (token file, events WebSocket, generated OpenAPI), CLI.
+- **Android:** `platform-android` (foreground service, SAF storage, NSD discovery, Keystore secrets), `ui-android`
+  screens rendered in both themes (`docs/screens/`), `android-app` (launcher, share target). Debug APK builds.
+- **Design system:** `ui-tokens` with the exact tokens, three springs, ten shared components.
 
-Root cause of the bulk stalls: `BulkPacer` is LEDBAT-style (delay-based). On jittery links it reads jitter as its
-own queue and drives `bandwidthEstimate` to `minBps` (256 kbit/s). Next steps:
-1. Unit-test `BulkPacer` alone with synthetic jittery RTT samples (no queue) and assert the rate does not collapse;
-   log `bandwidthEstimate`, `headroomFraction`, `jitterMicros` per sample in a ChaosTest run
-   (`transport.stats().peers[..].pacerRateBps/pacerHeadroom`).
-2. Consider: probe samples lost at 5–8% loss → fewer samples; `GAIN_DOWN` vs `GAIN_UP` asymmetry under noise;
-   whether the headroom rule (×1.5 to 0.80) fires on noise.
-3. REORDER: find whether realtime drops are DROP_OUT_OF_ORDER, DROP_STALE (50 ms budget) or sender-side slot
-   overwrites (`realtimeOverwritten`); with 3 ms spacing and 5 ms latency only ~10% should be late.
-4. LONG_DROP "stuck OFFERED": the sender's `awaitReply(ACCEPT_TIMEOUT_MS = 120 s)` after reconnect — check the offer
-   isn't lost when the session flaps right after reconnect.
-5. CLOCK_JUMP: attribute the 7 lost ticks (likely bulk load, not the jump); fix or set the threshold from evidence.
+## Chaos suite (`plugins/files/src/test/.../ChaosTest.kt`) — all green
 
-Run: `export ANDROID_HOME=/opt/android-sdk && ./gradlew :plugins:files:test --tests '*ChaosTest*' -i | grep CHAOS`
-Full 120 s LONG_DROP: add `-Dconnect.chaos.longDropMs=120000` (needs `systemProperty` passthrough in
-`plugins/files/build.gradle.kts`, not yet wired).
+Two consecutive full runs plus a third full run, all on a 4-core container:
 
-## Still to do after the chaos suite is green
+| Scenario | Result |
+|---|---|
+| FLAKY_WIFI (`BAD_WIFI`) | transfer completes; control p95 ≈ 77 ms; realtime 25–68 % delivered (newest-wins under 5 % loss + jitter) |
+| BRIEF_DROP (5 s) | reconnect + resume |
+| LONG_DROP (30 s in CI; 120 s run manually) | 120 s: reconnect **42 ms** after the link returns, 10 MB held, 21 of 31 MB re-sent, one session-up per side |
+| SLOW_LINK (`CONGESTED`, 1 Mbit/s, ±60 ms, 8 % loss) | 1.2 MB in 23–31 s, progress every second, control max 267–702 ms |
+| ASYMMETRIC | clock-error bound always ≥ the real offset error |
+| REORDER (10 %) | 34–42 of 400 realtime messages dropped (out-of-order/stale); bulk reassembles, hash ok |
+| CAP_REVOKED | clean stop "Permission removed", state kept, re-grant resumes |
+| DISK_FULL | FAILED "Not enough space — N needed" on both sides, `.part` kept, `resume` works after space is freed |
+| CLOCK_JUMP (+1 h, −2 h) | hash ok, 50 + 50 realtime ticks, offset drift ≈ 2 ms (within the reported error bounds), no reconnect |
 
-- Phase 0 leftovers: `.github/workflows` CI (JDK 21, `./gradlew verifyArchitecture test`, Android lint + assemble),
-  PR template with the definition of done, ADR-004 (TCP+UDP instead of QUIC; vendored noise-kotlin).
-- Final status report with deviations: TCP+UDP not QUIC; SQLDelight runtime without `.sq` files; bulk throughput
-  66–72% of unpaced; `connect pull` and `rules` not implemented; FGS `dataSync` only during transfers; no Material 3;
-  release build unminified (no R8 rules yet); LONG_DROP compressed; session churn (3× "session up") after resume
-  when both sides dial; font licence audit (Doto, Space Grotesk, JetBrains Mono — all OFL, verify files).
-- **Hardware exit criteria (cannot be done in a container — needs a real Windows PC + Android phone on one Wi-Fi):**
-  Phase 0 latency numbers, real NSD discovery, Doze/OEM background killing (Xiaomi/Realme/etc.), 2 h screen-off
-  survival, hardware Keystore, 60 fps UI. Phase 2 (clipboard, input, Shizuku) and Phase 3 must not start before these.
+SENDER_DEATH and RECEIVER_DEATH are in `FilesPluginTest` (kill mid-transfer, resume, hash matches). PRIVILEGE_LOST needs
+Shizuku and arrives with Phase 2.
 
-Rules: commit only to this branch; no PRs unless asked; no secrets/keystores/`api.token`/`local.properties` in git.
+Other measured numbers (simulated link): NFR-2 realtime p99 under a saturating transfer ≈ 10.7 ms (budget 40 ms,
+`core` `QosTest`); bulk with the pacer 63–73 % of unpaced (spec expects 80–90 %); `PacerSimTest` seven link profiles,
+utilisation 69–84 %, p95 queue 2.5–66 ms, all within thresholds.
+
+## What fixed the chaos suite (this session)
+
+- **Realtime dispatch took 10–32 ms**: every message did ~30 SQLite grant lookups behind the DB lock. `GrantStore`
+  now has a write-invalidated read cache with a generation counter (`core/.../session/caps/Caps.kt`).
+- **Bulk pacer** (`core/.../transport/qos/Qos.kt`, `BulkPacer.onLatencySample`) — LEDBAT-style, with three defences
+  against reading link noise as its own queue:
+  1. steers on *roughness* (RFC 3550 estimator on second differences) instead of first-difference jitter, which
+     excited itself;
+  2. a noisy mode (window 10, smoothed queue, quarter gains) when roughness × 1.5 exceeds the base target;
+  3. a non-responsive-queue rebase: a queue that stays over target for 1 s at minimum rate, and does not move,
+     is path delay rather than ours — it is added to a decaying noise floor (cap 150 ms, τ = 30 s).
+  Plus: slow start from 1 Mbit/s on quiet paths (capped at ln 2 × dt / RTT), RTT-scaled growth, and filter restarts
+  judged by the probe *send* time (`env.ts`) so bunched replies behind a deep queue don't reset it.
+  Known trade-off: like LEDBAT++, the rebase accepts another flow's standing queue as path delay.
+- **Files:** progress counts the in-flight chunk (`progressBytes()`); pieces are sized to ⅛ s of the link
+  (16–256 KB), so a 1 Mbit/s link reports progress every second; `file.done` carries the byte count and the receiver
+  waits for it, because DONE (CONTROL) can overtake the last chunks (BULK).
+- **Inbound lanes** (`InboundLanes`): bulk frames are consumed on their own coroutine so chunk writes and fsync never
+  delay realtime or control.
+- Fleet throttling and the API idempotency cache use `System.nanoTime()` (they used the wall clock).
+
+## Phase 0 leftovers — done this session
+
+- **CI** `.github/workflows/ci.yml`: the five jobs from `08-dev-process` (build, unit-tests, module-boundaries, lint,
+  chaos-tests) on push and pull request, JDK 21, the runners' Android SDK, debug APK uploaded as an artifact.
+- **ktlint 1.8.0 + detekt 1.23.8**, run as CLIs from Gradle (`ktlintCheck`, `ktlintFormat`, `detekt`). Both pass.
+  - ktlint (`.editorconfig`): `intellij_idea` style (the repo's `kotlin.code.style=official`), 160 columns. The
+    wrapping/blank-line layout rules are disabled, with the reason in the file: they encode a different layout
+    than this codebase's (several short statements per line, aligned continuations). Imports, indentation, spacing,
+    naming, keyword placement and line length are enforced; existing violations were fixed.
+  - detekt (`config/detekt/detekt.yml`): default rules plus documented deviations. **328 pre-existing findings are
+    in `config/detekt/baseline.xml`** (171 MagicNumber, mostly byte-level codec code; 42 ReturnCount; complexity and
+    exception-handling style). Any new finding fails CI. Shrink the baseline as code is touched.
+- **PR template** `.github/pull_request_template.md`: definition of done + the per-merge hardware checklist.
+- **ADR-004** `CONNECT/02-architecture/adr/ADR-004-tcp-udp-transport.md`: TCP + UDP + Noise instead of QUIC
+  (provisional; supersedes ADR-001 in part), vendored noise-kotlin.
+- `docs/test-results/TEMPLATE.md` for dated hardware runs.
+- Fixed while wiring CI: `checkWallClock` declared plugin build outputs as inputs (Gradle validation failure);
+  `ui-android` release unit tests could not start the Compose test activity (the test manifest was debug-only, which
+  also put a test activity into the debug APK).
+
+## Deviations from the spec (decide or accept)
+
+1. **Transport is TCP + UDP + Noise, not QUIC** — ADR-004. No connection migration (NFR-7): network change = reconnect
+   (one IK round trip) + resume.
+2. Bulk throughput with the pacer is 63–73 % of unpaced on the simulated link; the spec expects 80–90 %.
+3. SQLDelight runtime/drivers are used without `.sq` files (hand-written SQL through a small `Db` wrapper).
+4. `connect pull` and the `rules` commands are not implemented.
+5. The Android foreground service uses type `dataSync` only while a transfer runs.
+6. No Material 3: `05-platform-android/kotlin-setup-and-storage.md` lists "Compose + Material 3, with CONNECT tokens
+   overriding the theme"; the app uses Compose foundation with `ui-tokens` components only, no Material dependency.
+7. Release build is not minified (no R8 rules yet).
+8. `LoopbackTransport` jitter is uniform ±j; `09-testing/network-chaos.md` specifies a normal distribution.
+9. Fonts (Doto, Space Grotesk, JetBrains Mono): all OFL — verify the bundled files and licence texts before release.
+10. Session churn: when both sides dial at once after a resume, logs can show more than one "session up" before the
+    tie-break settles (functionally harmless; seen in earlier runs, not in the last 120 s LONG_DROP).
+11. detekt runs with a baseline of 328 pre-existing findings (above).
+
+## Hardware exit criteria — needs a real Windows PC + Android phone on one Wi-Fi
+
+Cannot be done in a container. Use the PR template's checklist and record numbers in `docs/test-results/`.
+
+- Phase 0 latency numbers: realtime p99 idle (NFR-1 ≤ 25 ms) and under bulk (NFR-2 ≤ 40 ms, ≤ 1.6× idle);
+  bulk vs `iperf3`.
+- Real NSD discovery both ways; manual address fallback on an AP-isolated network.
+- Pair (SAS matches), 1 GB transfer both ways with hash check, resume after a Wi-Fi drop.
+- Pixel 6a: connected after 30 min screen off. **Redmi Pad: OEM onboarding, 2 h screen off, transfer with screen
+  off, battery over 2 h idle.** Narzo: 2 h screen off.
+- Hardware-backed Keystore on each device; 60 fps UI.
+
+## Next session — prompt
+
+```
+Read HANDOFF.md, then CONNECT/00-START-HERE.md, CONNECT/10-roadmap/phases.md and
+CONNECT/09-testing/device-matrix.md. Branch ccr-7ce02bb4-fhyu2x.
+
+Run the Phase 0/1 hardware exit criteria on my PC and phone. Build the desktop distribution
+(./gradlew installDesktop) and the debug APK (./gradlew :android-app:assembleDebug), install both,
+then walk me through each item in HANDOFF.md "Hardware exit criteria", measuring rather than asserting.
+Record every result with numbers in docs/test-results/<date>-hardware.md using the template.
+Fix what fails, with a test that reproduces it on LoopbackTransport where possible.
+Do not start Phase 2 until every exit criterion has evidence.
+```
+
+Rules: commit only to this branch; no PRs unless asked; no secrets, keystores, `api.token` or `local.properties` in
+git.

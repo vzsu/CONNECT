@@ -1,5 +1,6 @@
 package dev.connect.plugins.files
 
+import dev.connect.core.ProbePlugin
 import dev.connect.core.envelope.Envelope
 import dev.connect.core.envelope.Platform
 import dev.connect.core.envelope.RealtimeFilter
@@ -7,7 +8,6 @@ import dev.connect.core.envelope.StreamClass
 import dev.connect.core.envelope.Ulid
 import dev.connect.core.eventually
 import dev.connect.core.node.Node
-import dev.connect.core.ProbePlugin
 import dev.connect.core.session.caps.Decision
 import dev.connect.core.session.caps.GrantMode
 import dev.connect.core.session.crypto.Blake3Stream
@@ -110,7 +110,10 @@ class ChaosTest {
         Files.createDirectories(dir)
         val p = dir.resolve(name)
         val r = Random(seed)
-        Files.newOutputStream(p).use { o -> val buf = ByteArray(64 * 1024); var left = size; while (left > 0) { r.nextBytes(buf); val n = minOf(left, buf.size); o.write(buf, 0, n); left -= n } }
+        Files.newOutputStream(p).use { o ->
+            val buf = ByteArray(64 * 1024); var left = size
+            while (left > 0) { r.nextBytes(buf); val n = minOf(left, buf.size); o.write(buf, 0, n); left -= n }
+        }
         return p
     }
 
@@ -121,7 +124,9 @@ class ChaosTest {
     private fun Side.transfer(id: String) = files.transfers().firstOrNull { it.transferId == id }
 
     private suspend fun awaitState(s: Side, id: String, state: TransferState, timeoutMs: Long = 60_000) =
-        eventually(timeoutMs, "$id $state on ${s.node.displayName} (is ${s.transfer(id)?.state} ${s.transfer(id)?.error ?: ""})") { s.transfer(id)?.state == state }
+        eventually(timeoutMs, "$id $state on ${s.node.displayName} (is ${s.transfer(id)?.state} ${s.transfer(id)?.error ?: ""})") {
+            s.transfer(id)?.state == state
+        }
 
     private fun assertLanded(src: Path, receiver: Side, id: String) {
         val landed = Path.of(receiver.transfer(id)!!.location!!)
@@ -234,7 +239,11 @@ class ChaosTest {
         assertLanded(src, phone, t.transferId)
         val resent = bulkSent(pc, phone) - bulkBefore
         assertTrue(resent < size - heldAtDrop + 4 * 1024 * 1024, "resumed: re-sent $resent bytes with $heldAtDrop already held")
-        report(name, "${dropMs / 1000} s outage; reconnect $reconnectMs ms after return; held ${heldAtDrop / 1_000_000} MB, re-sent ${resent / 1_000_000} MB of ${size / 1_000_000} MB")
+        report(
+            name,
+            "${dropMs / 1000} s outage; reconnect $reconnectMs ms after return; " +
+                "held ${heldAtDrop / 1_000_000} MB, re-sent ${resent / 1_000_000} MB of ${size / 1_000_000} MB",
+        )
     }
 
     @Test fun `BRIEF_DROP - auto-reconnect, transfer resumes`() = runBlocking { dropScenario("BRIEF_DROP", 5_000) }
@@ -269,7 +278,10 @@ class ChaosTest {
         assertEquals(0, stalls, "progress samples $samples")
         // The pacer keeps the bottleneck queue short, so control traffic is not stuck behind seconds of bulk.
         assertTrue(ctl.max() < 2_000.0, "control latency under load up to ${ctl.max()} ms; per second: ${ctl.map { it.toInt() }}")
-        report("SLOW_LINK", "1.2 MB at 1 Mbit/s in ${samples.size} s; control under load p50 ${"%.0f".format(pct(ctl, .5))} ms max ${"%.0f".format(ctl.max())} ms")
+        report(
+            "SLOW_LINK",
+            "1.2 MB at 1 Mbit/s in ${samples.size} s; control under load p50 ${"%.0f".format(pct(ctl, .5))} ms max ${"%.0f".format(ctl.max())} ms",
+        )
     }
 
     // ------------------------------------------------------------------ 7 ASYMMETRIC
@@ -337,8 +349,12 @@ class ChaosTest {
         val why = phone.node.realtimeDrops() + ("overwrittenAtSender" to (pc.node.transport.stats().peers[phone.node.selfId]?.realtimeOverwritten ?: 0))
         val truth = pc.node.clock.nowMicros() - phone.node.clock.nowMicros()
         val est = phone.node.clock.nowInPeerFrame(pc.node.selfId) - phone.node.clock.nowMicros()
-        println("CHAOS REORDER drops: $why; delivered age p50 ${"%.1f".format(pct(ticks.map { it.ageMs }, .5))} max ${"%.1f".format(ticks.maxOf { it.ageMs })} ms; " +
-            "phone's offset estimate off by ${(est - truth) / 1000.0} ms, claims ±${phone.node.clock.errorMicros(pc.node.selfId) / 1000.0} ms; status ${phone.node.clock.status(pc.node.selfId)}")
+        println(
+            "CHAOS REORDER drops: $why; delivered age p50 ${"%.1f".format(pct(ticks.map { it.ageMs }, .5))} " +
+                "max ${"%.1f".format(ticks.maxOf { it.ageMs })} ms; " +
+                "phone's offset estimate off by ${(est - truth) / 1000.0} ms, " +
+                "claims ±${phone.node.clock.errorMicros(pc.node.selfId) / 1000.0} ms; status ${phone.node.clock.status(pc.node.selfId)}",
+        )
         assertTrue(dropped in 1..120, "$dropped of 400 dropped at 10% reorder: $why")
         report("REORDER", "12 MB bulk reassembled, hash ok; realtime $dropped/400 late arrivals dropped, delivery strictly in order")
     }
@@ -379,7 +395,10 @@ class ChaosTest {
         assertLanded(src, pc, t.transferId)
         val resent = bulkSent(phone, pc) - bulkBefore
         assertTrue(resent < size - held + 4 * 1024 * 1024, "state preserved: re-sent $resent with $held held")
-        report("CAP_REVOKED", "stopped at ${held / 1_000_000} MB with \"${FilesPlugin.PERMISSION_REMOVED}\"; re-grant resumed, re-sent ${resent / 1_000_000} MB")
+        report(
+            "CAP_REVOKED",
+            "stopped at ${held / 1_000_000} MB with \"${FilesPlugin.PERMISSION_REMOVED}\"; re-grant resumed, re-sent ${resent / 1_000_000} MB",
+        )
     }
 
     // ------------------------------------------------------------------ 11 DISK_FULL
@@ -445,7 +464,10 @@ class ChaosTest {
         awaitState(pc, t.transferId, TransferState.COMPLETE, 60_000); awaitState(phone, t.transferId, TransferState.COMPLETE)
         assertLanded(src, phone, t.transferId)
         assertTrue(idAfter > idBefore, "ids stay sortable across a backwards jump ($idBefore → $idAfter)")
-        assertTrue(ticksForward.size >= 45 && ticksBack.size >= 45, "realtime still flows: ${ticksForward.size}, ${ticksBack.size} of 50; receiver drops ${phone.node.realtimeDrops()}")
+        assertTrue(
+            ticksForward.size >= 45 && ticksBack.size >= 45,
+            "realtime still flows: ${ticksForward.size}, ${ticksBack.size} of 50; receiver drops ${phone.node.realtimeDrops()}",
+        )
         assertTrue(ctl.max() < 200.0, "control latency ${ctl.max()} ms")
         val offsetAfter = pc.node.clock.nowInPeerFrame(phone.node.selfId) - pc.node.clock.nowMicros()
         val errAfter = pc.node.clock.errorMicros(phone.node.selfId)
@@ -458,7 +480,11 @@ class ChaosTest {
         val t2 = pc.files.send(randomFile(pc.dir.resolve("out"), "after.bin", 1000, seed = 1213).toString(), phone.node.selfId)
         assertTrue(t2.transferId > t.transferId)
         awaitState(pc, t2.transferId, TransferState.COMPLETE)
-        report("CLOCK_JUMP", "+1 h then −2 h mid-transfer: hash ok, realtime ${ticksForward.size}+${ticksBack.size}/100, clock offset drift ${abs(offsetAfter - offsetBefore)} µs, no reconnect")
+        report(
+            "CLOCK_JUMP",
+            "+1 h then −2 h mid-transfer: hash ok, realtime ${ticksForward.size}+${ticksBack.size}/100, " +
+                "clock offset drift ${abs(offsetAfter - offsetBefore)} µs, no reconnect",
+        )
     }
 }
 

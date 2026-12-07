@@ -35,7 +35,7 @@ class FilesPluginTest {
     private class Side(val node: Node, val files: FilesPlugin, val keys: KeyRing, val dir: Path, val inbox: Path)
 
     private fun side(net: LoopbackNetwork, name: String, platform: Platform, keys: KeyRing = KeyRing(InMemorySecretStore()),
-                     dir: Path = tempDir(name), wrap: (Transport) -> Transport = { it }): Side {
+        dir: Path = tempDir(name), wrap: (Transport) -> Transport = { it }): Side {
         val inbox = dir.resolve("inbox")
         val files = FilesPlugin({ DirectoryDestination(inbox) })
         val node = testNode(name, wrap(net.join(keys.identity.nodeId)), keys = keys, platform = platform, plugins = listOf(files), dir = dir)
@@ -59,7 +59,10 @@ class FilesPluginTest {
         Files.createDirectories(dir)
         val p = dir.resolve(name)
         val r = Random(seed)
-        Files.newOutputStream(p).use { o -> val buf = ByteArray(64 * 1024); var left = size; while (left > 0) { r.nextBytes(buf); val n = minOf(left, buf.size); o.write(buf, 0, n); left -= n } }
+        Files.newOutputStream(p).use { o ->
+            val buf = ByteArray(64 * 1024); var left = size
+            while (left > 0) { r.nextBytes(buf); val n = minOf(left, buf.size); o.write(buf, 0, n); left -= n }
+        }
         return p
     }
 

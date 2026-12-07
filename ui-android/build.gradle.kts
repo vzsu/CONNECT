@@ -37,6 +37,5 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
-    debugImplementation(platform(libs.compose.bom))
-    debugImplementation(libs.compose.ui.test.manifest) // hosts createComposeRule's activity in unit tests
+    testImplementation(libs.compose.ui.test.manifest) // hosts createComposeRule's activity in unit tests
 }

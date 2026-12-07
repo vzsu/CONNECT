@@ -26,7 +26,7 @@ object DaemonControl {
         val bin = locate() ?: throw Fail(Exit.ERROR, "error: cannot find connectd — set CONNECT_DAEMON or put it on PATH")
         Files.createDirectories(home)
         val cmd = if (windows) listOf("cmd", "/c", "start", "\"CONNECT\"", "/b", bin.toString(), "--home", home.toString())
-            else listOf(bin.toString(), "--home", home.toString())
+        else listOf(bin.toString(), "--home", home.toString())
         ProcessBuilder(cmd).redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.appendTo(home.resolve("daemon.log").toFile()))
             .start()

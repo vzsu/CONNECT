@@ -122,7 +122,8 @@ class NsdDiscovery(private val context: Context, private val log: Logger) : Disc
         }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(info: NsdServiceInfo) = log.info("mDNS: announcing as ${info.serviceName} on port ${a.port}")
-            override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) = log.warn("mDNS: registration failed ($errorCode) — manual address entry still works")
+            override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) =
+                log.warn("mDNS: registration failed ($errorCode) — manual address entry still works")
             override fun onServiceUnregistered(info: NsdServiceInfo) = log.debug("mDNS: unregistered")
             override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) = log.debug("mDNS: unregistration failed ($errorCode)")
         }

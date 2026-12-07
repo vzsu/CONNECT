@@ -1,8 +1,8 @@
 package dev.connect.core.discovery
 
-import dev.connect.core.time.WallClock
 import dev.connect.core.envelope.NodeId
 import dev.connect.core.envelope.Platform
+import dev.connect.core.time.WallClock
 import dev.connect.core.transport.PeerAddress
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable

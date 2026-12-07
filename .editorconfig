@@ -1,0 +1,46 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.{kt,kts}]
+indent_style = space
+indent_size = 4
+# gradle.properties sets kotlin.code.style=official, which is ktlint's intellij_idea style.
+ktlint_code_style = intellij_idea
+max_line_length = 160
+ij_kotlin_allow_trailing_comma = true
+ij_kotlin_allow_trailing_comma_on_call_site = true
+# Composables are PascalCase by Compose convention.
+ktlint_function_naming_ignore_when_annotated_with = Composable
+
+# House style: short related statements share a line, a call's arguments wrap where they read best, and trailing
+# comments and continuation lines may be column-aligned. The rules below enforce ktlint's own wrapping and
+# blank-line layout, which is a different style, not a defect. They are off; everything else ktlint checks
+# (imports, indentation, spacing, naming, keyword placement, string templates, the 160-column limit) is enforced.
+ktlint_standard_statement-wrapping = disabled
+ktlint_standard_argument-list-wrapping = disabled
+ktlint_standard_parameter-list-wrapping = disabled
+ktlint_standard_wrapping = disabled
+ktlint_standard_class-signature = disabled
+ktlint_standard_function-signature = disabled
+ktlint_standard_function-literal = disabled
+ktlint_standard_function-expression-body = disabled
+ktlint_standard_multiline-if-else = disabled
+ktlint_standard_multiline-loop = disabled
+ktlint_standard_binary-expression-wrapping = disabled
+ktlint_standard_enum-wrapping = disabled
+ktlint_standard_property-wrapping = disabled
+ktlint_standard_annotation = disabled
+ktlint_standard_no-multi-spaces = disabled
+ktlint_standard_blank-line-between-when-conditions = disabled
+ktlint_standard_spacing-between-declarations-with-annotations = disabled
+ktlint_standard_spacing-between-declarations-with-comments = disabled
+ktlint_standard_trailing-comma-on-call-site = disabled
+ktlint_standard_trailing-comma-on-declaration-site = disabled

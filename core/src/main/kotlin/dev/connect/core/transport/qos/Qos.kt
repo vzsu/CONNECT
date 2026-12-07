@@ -1,7 +1,6 @@
 package dev.connect.core.transport.qos
 
 import dev.connect.core.transport.TransportConfig
-
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.max

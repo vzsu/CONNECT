@@ -70,6 +70,7 @@ Do not read these alphabetically. Read in this order:
 | `02-architecture/adr/ADR-001-quic-transport.md` | Why QUIC, and what would make us change |
 | `02-architecture/adr/ADR-002-shizuku-privilege.md` | Why Shizuku over AccessibilityService |
 | `02-architecture/adr/ADR-003-kotlin-everywhere.md` | One protocol implementation, native only where forced |
+| `02-architecture/adr/ADR-004-tcp-udp-transport.md` | Why the built transport is TCP + UDP + Noise, not QUIC (provisional, supersedes ADR-001 in part) |
 | `03-transport/latency-budget.md` | Where every millisecond goes; how to measure |
 | `03-transport/quic-streams-qos.md` | **The QoS scheduler and bulk pacer** — the heart of NFR-2 |
 | `03-transport/discovery-ladder.md` | mDNS → Wi-Fi Direct → BLE → USB, and AP-isolation diagnosis |

@@ -78,7 +78,7 @@ class PeerScheduler(
     /** Overwrite semantics: if the previous datagram for [type] has not gone out yet, it is replaced. */
     fun sendRealtime(type: String, frame: ByteArray) {
         if (frame.size > TransportConfig.MAX_DATAGRAM) {
-            if (TransportConfig.debug) throw IllegalArgumentException("realtime frame ${frame.size}B > ${TransportConfig.MAX_DATAGRAM}B")
+            require(!TransportConfig.debug) { "realtime frame ${frame.size}B > ${TransportConfig.MAX_DATAGRAM}B" }
             return // never fragment realtime; drop
         }
         realtime.slot(type).offer(frame)

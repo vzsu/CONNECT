@@ -34,7 +34,7 @@ class ResolveQueue<T>(
     fun start() {
         if (worker?.isActive == true) return
         worker = scope.launch {
-            for (signal in wake) {
+            for (ignored in wake) {
                 while (true) {
                     val next = lock.withLock { pending.entries.firstOrNull()?.also { pending.remove(it.key) } } ?: break
                     runOne(next.value)

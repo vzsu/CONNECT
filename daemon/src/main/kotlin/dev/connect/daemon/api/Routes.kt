@@ -1,6 +1,5 @@
 package dev.connect.daemon.api
 
-import dev.connect.core.time.WallClock
 import dev.connect.api.model.Ack
 import dev.connect.api.model.ApiJson
 import dev.connect.api.model.AuditView
@@ -35,6 +34,7 @@ import dev.connect.core.plugin.PluginHealth
 import dev.connect.core.session.caps.Capability
 import dev.connect.core.session.caps.Decision
 import dev.connect.core.session.caps.GrantMode
+import dev.connect.core.time.WallClock
 import dev.connect.core.transport.PairingAttempt
 import dev.connect.core.transport.PeerAddress
 import dev.connect.daemon.Daemon
@@ -44,6 +44,7 @@ import dev.connect.plugins.ping.PingPlugin
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.routing.RoutingContext
+import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -54,7 +55,6 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
-import kotlinx.coroutines.launch
 
 /** The REST surface of local-api-cli.md, plus the few extras the UIs need (pairings, prompts, role, connect, diagnose). */
 class Routes(private val d: Daemon, private val server: ApiServer) {
@@ -139,7 +139,8 @@ class Routes(private val d: Daemon, private val server: ApiServer) {
             request = GrantRequest.serializer(), response = GrantView.serializer()) {
             requireAdmin()
             val req = body<GrantRequest>()
-            val mode = runCatching { GrantMode.valueOf(req.mode.uppercase()) }.getOrElse { throw IllegalArgumentException("mode must be one of ${GrantMode.entries}") }
+            val mode = runCatching { GrantMode.valueOf(req.mode.uppercase()) }
+                .getOrElse { throw IllegalArgumentException("mode must be one of ${GrantMode.entries}") }
             val g = node.setGrant(device(param("subject")), device(param("object")), capParam(), mode, req.expiresAt)
             reply(grantView(g))
         }
@@ -401,7 +402,10 @@ class Routes(private val d: Daemon, private val server: ApiServer) {
     }
 
     private fun unavailable(plugin: String) =
-        ApiProblem(HttpStatusCode.ServiceUnavailable, "Plugin unavailable", "the $plugin plugin is not running on this node", ApiServer.TYPE + "plugin-unavailable")
+        ApiProblem(
+            HttpStatusCode.ServiceUnavailable, "Plugin unavailable", "the $plugin plugin is not running on this node",
+            ApiServer.TYPE + "plugin-unavailable",
+        )
 
     private suspend inline fun <reified T> pluginCall(plugin: String, name: String, args: JsonObject): T {
         if (node.host.plugin(plugin) == null) throw unavailable(plugin)

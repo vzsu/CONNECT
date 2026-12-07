@@ -1,7 +1,5 @@
 package dev.connect.platform.android.storage
 
-import androidx.core.net.toUri
-import androidx.core.content.edit
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
@@ -13,6 +11,8 @@ import android.provider.OpenableColumns
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import dev.connect.plugins.files.Destination
 import dev.connect.plugins.files.DirectoryDestination
@@ -40,7 +40,9 @@ class DestinationUnavailable(message: String, cause: Throwable? = null) : IOExce
 data class TreeCapabilities(val randomAccess: Boolean, val rename: Boolean) {
     /** Shown at selection time when the folder forces the slow path. */
     val warning: String? get() = when {
-        !randomAccess -> "This folder can't be written in place, so files are received into app storage first and copied in when complete (needs twice the space)."
+        !randomAccess ->
+            "This folder can't be written in place, so files are received into app storage first and copied in when complete " +
+                "(needs twice the space)."
         !rename -> "This folder doesn't support renaming, so each finished file is copied once more."
         else -> null
     }
@@ -179,8 +181,11 @@ class AndroidDestination(private val context: Context, private val store: Destin
     }
 
     override fun exists(ref: String, size: Long): Boolean =
-        if (isUri(ref)) runCatching { DocumentFile.fromSingleUri(context, ref.toUri())?.let { it.exists() && it.length() == size } ?: false }.getOrDefault(false)
-        else localFor(ref).exists(ref, size)
+        if (isUri(ref)) {
+            runCatching { DocumentFile.fromSingleUri(context, ref.toUri())?.let { it.exists() && it.length() == size } ?: false }.getOrDefault(false)
+        } else {
+            localFor(ref).exists(ref, size)
+        }
 
     override fun usableSpace(): Long? = if (store.tree == null) local(store.appDir).usableSpace() else null
 

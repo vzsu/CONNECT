@@ -121,7 +121,7 @@ object OpenApi {
     /** Descriptor → JSON schema. Classes become `$ref`s into components/schemas. */
     fun schema(d: SerialDescriptor, out: MutableMap<String, JsonObject>): JsonObject {
         if (d.serialName.startsWith("kotlinx.serialization.json.Json")) return JsonObject(emptyMap()) // any JSON
-        return when (val k = d.kind) {
+        return when (d.kind) {
             PrimitiveKind.STRING, PrimitiveKind.CHAR -> type("string")
             PrimitiveKind.BOOLEAN -> type("boolean")
             PrimitiveKind.INT, PrimitiveKind.LONG, PrimitiveKind.SHORT, PrimitiveKind.BYTE -> type("integer")

@@ -143,7 +143,9 @@ private fun parse(cmd: Command, rest: List<String>): Args {
         i++
     }
     if ("help" !in flags && pos.size !in cmd.args) {
-        usage("`connect ${cmd.name}` takes ${if (cmd.args.first == cmd.args.last) "${cmd.args.first}" else "${cmd.args.first}–${if (cmd.args.last == Int.MAX_VALUE) "∞" else cmd.args.last}"} argument(s)\nusage: connect ${cmd.synopsis}")
+        val most = if (cmd.args.last == Int.MAX_VALUE) "∞" else "${cmd.args.last}"
+        val count = if (cmd.args.first == cmd.args.last) "${cmd.args.first}" else "${cmd.args.first}–$most"
+        usage("`connect ${cmd.name}` takes $count argument(s)\nusage: connect ${cmd.synopsis}")
     }
     return Args(pos, opts, flags)
 }

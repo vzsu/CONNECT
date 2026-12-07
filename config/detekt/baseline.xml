@@ -1,0 +1,334 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:FilesPlugin.kt$FilesPlugin$h.offset &lt; cStart || h.length &lt; 0 || h.offset + h.length &gt; cStart + cLen || 2 + hl + h.length != payload.size</ID>
+    <ID>ComplexCondition:KeystoreSecretStore.kt$SecretNames$ch.isLetterOrDigit() || ch == '-' || ch == '_' || ch == '.'</ID>
+    <ID>ComplexCondition:Main.kt$argv.isEmpty() || argv[0] == "--help" || argv[0] == "-h" || argv[0] == "help"</ID>
+    <ID>ComplexCondition:Node.kt$Node$!isAdmin &amp;&amp; info.isAdmin &amp;&amp; kvBytes("managing_admin_key") == null &amp;&amp; info.adminKey != null</ID>
+    <ID>CyclomaticComplexMethod:Commands.kt$private suspend fun Ctx.sendFiles(files: List&lt;Path&gt;, to: String, queue: Boolean, json: Boolean)</ID>
+    <ID>CyclomaticComplexMethod:Components.kt$@Composable fun ActionPill( text: String, onClick: () -&gt; Unit, modifier: Modifier = Modifier, destructive: Boolean = false, enabled: Boolean = true, glyph: GlyphPattern? = null, compact: Boolean = false, )</ID>
+    <ID>CyclomaticComplexMethod:ConnectService.kt$ConnectService$private suspend fun onEvent(e: Event)</ID>
+    <ID>CyclomaticComplexMethod:DeviceScreen.kt$@Composable fun DeviceScreen(id: String, state: StateSnapshot, controller: ConnectController, platform: PlatformActions, back: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:FastCdc.kt$FastCdc$fun index(input: InputStream): Index</ID>
+    <ID>CyclomaticComplexMethod:FilesPlugin.kt$FilesPlugin$private suspend fun onChunk(peer: NodeId, payload: ByteArray)</ID>
+    <ID>CyclomaticComplexMethod:FilesPlugin.kt$FilesPlugin$private suspend fun onOffer(peer: NodeId, offer: FileOffer)</ID>
+    <ID>CyclomaticComplexMethod:FilesPlugin.kt$FilesPlugin$private suspend fun runOutgoing(id: String, peer: NodeId)</ID>
+    <ID>CyclomaticComplexMethod:FilesPlugin.kt$FilesPlugin$private suspend fun sendChunks(o: Outgoing, peer: NodeId, offer: FileOffer, chunks: List&lt;Int&gt;, reader: RandomReader): Boolean</ID>
+    <ID>CyclomaticComplexMethod:HomeScreen.kt$@Composable fun HomeScreen(state: StateSnapshot, controller: ConnectController, platform: PlatformActions, go: (Route) -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:Main.kt$fun runCli(argv: Array&lt;String&gt;, env: CliEnv = CliEnv()): Int</ID>
+    <ID>CyclomaticComplexMethod:Main.kt$private fun parse(cmd: Command, rest: List&lt;String&gt;): Args</ID>
+    <ID>CyclomaticComplexMethod:NetTransport.kt$NetTransport$private fun readLoop(link: Link, ch: RecordChannel, verifyFirst: Boolean = false)</ID>
+    <ID>CyclomaticComplexMethod:NetTransport.kt$NetTransport$private suspend fun udpLoop(sock: DatagramSocket)</ID>
+    <ID>CyclomaticComplexMethod:Node.kt$Node$private suspend fun helloLocked(peer: NodeId, hello: Hello)</ID>
+    <ID>CyclomaticComplexMethod:Node.kt$Node$private suspend fun onIncoming(peer: NodeId, env: Envelope)</ID>
+    <ID>CyclomaticComplexMethod:PhoneToPcTest.kt$PhoneToPcTest$@Test fun `phone service pairs with a PC, moves files both ways, rings, and reconnects after pause`()</ID>
+    <ID>CyclomaticComplexMethod:Qos.kt$BulkPacer$fun onLatencySample(rttMicros: Long, baselineMicros: Long, sentAtMicros: Long = nanoTime() / 1000)</ID>
+    <ID>CyclomaticComplexMethod:Routes.kt$Routes$fun install(api: ApiRoutes)</ID>
+    <ID>CyclomaticComplexMethod:Saf.kt$AndroidSources$override fun resolve(ref: String): FileSource?</ID>
+    <ID>EmptyElseBlock:ChaosTest.kt$ChaosTest$if (n &lt; 0) break</ID>
+    <ID>EmptyElseBlock:FilesPlugin.kt$FilesPlugin$if (n &lt;= 0) break</ID>
+    <ID>EmptyElseBlock:FilesPluginTest.kt$FilesPluginTest$if (n &lt; 0) break</ID>
+    <ID>EmptyElseBlock:Saf.kt$SequentialReader$if (s.read() &lt; 0) return -1</ID>
+    <ID>EmptyElseBlock:SecureChannel.kt$DatagramCipher$if (!fresh(c)) return null</ID>
+    <ID>EmptyFunctionBlock:DaemonApiTest.kt$DaemonApiTest.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:Discovery.kt$NoDiscovery${}</ID>
+    <ID>EmptyFunctionBlock:FleetPlugin.kt$FleetPlugin${}</ID>
+    <ID>EmptyFunctionBlock:NsdDiscovery.kt$NsdDiscovery.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:PingPlugin.kt$PingPlugin${}</ID>
+    <ID>EmptyFunctionBlock:PluginHostTest.kt$ChaosPlugin${}</ID>
+    <ID>EmptyFunctionBlock:PluginHostTest.kt$PluginHostTest.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:TestSupport.kt$ProbePlugin${}</ID>
+    <ID>ExceptionRaisedInUnexpectedLocation:Saf.kt$AndroidDestination$override fun finalize(part: PartFile, name: String): String</ID>
+    <ID>InstanceOfCheckForException:ConnectService.kt$ConnectService.Companion$e is ForegroundServiceStartNotAllowedException</ID>
+    <ID>LongMethod:Components.kt$@Composable fun DeviceChip( device: DeviceChipModel, modifier: Modifier = Modifier, expanded: Boolean = false, onClick: (() -&gt; Unit)? = null, )</ID>
+    <ID>LongMethod:DeviceScreen.kt$@Composable fun DeviceScreen(id: String, state: StateSnapshot, controller: ConnectController, platform: PlatformActions, back: () -&gt; Unit)</ID>
+    <ID>LongMethod:Gallery.kt$@Composable fun ComponentGallery(modifier: Modifier = Modifier)</ID>
+    <ID>LongMethod:HomeScreen.kt$@Composable fun HomeScreen(state: StateSnapshot, controller: ConnectController, platform: PlatformActions, go: (Route) -&gt; Unit)</ID>
+    <ID>LongMethod:OemBatteryGuide.kt$OemBatteryGuide$fun forManufacturer(manufacturer: String, context: Context?): Guide?</ID>
+    <ID>LongMethod:OpenApi.kt$OpenApi$fun document(ops: List&lt;Operation&gt;, version: String): JsonObject</ID>
+    <ID>LongMethod:OtherScreens.kt$@Composable fun SettingsScreen(state: StateSnapshot, platform: PlatformActions, go: (Route) -&gt; Unit, back: () -&gt; Unit)</ID>
+    <ID>LongMethod:PhoneToPcTest.kt$PhoneToPcTest$@Test fun `phone service pairs with a PC, moves files both ways, rings, and reconnects after pause`()</ID>
+    <ID>LongMethod:Qos.kt$BulkPacer$fun onLatencySample(rttMicros: Long, baselineMicros: Long, sentAtMicros: Long = nanoTime() / 1000)</ID>
+    <ID>LongMethod:Routes.kt$Routes$fun install(api: ApiRoutes)</ID>
+    <ID>LongParameterList:Caps.kt$Grant.Companion$(subject: NodeId, obj: NodeId, cap: String, mode: GrantMode, issuedBy: NodeId, key: SigningKey, nowMs: Long = WallClock.nowMs(), ttlMs: Long? = null)</ID>
+    <ID>LongParameterList:ChaosTest.kt$ChaosTest.Side$( val node: Node, val files: FilesPlugin, val keys: KeyRing, val dir: Path, val inbox: Path, /** CONTROL-class probe: one-way delivery latency (same JVM, so System.nanoTime is a shared clock). */ val ctl: ProbePlugin, /** REALTIME-class probe: what survives the realtime filter, in what order. */ val rt: ProbePlugin, )</ID>
+    <ID>LongParameterList:Daemon.kt$DaemonOptions$( /** `~/.connect` on the desktop, the app's private files dir on Android. Holds config.toml, api.token, api.port. */ val home: Path, val platform: Platform, val secretStore: SecretStore, val dbFactory: SqlDriverFactory, val appVersion: String, val log: Logger, val displayNameDefault: String, /** Built after the Node exists — some plugins (fleet on Android) need platform services. */ val plugins: () -&gt; List&lt;Plugin&gt;, val discovery: (log: Logger) -&gt; Discovery = { NoDiscovery() }, val privilege: PrivilegeProvider = NoPrivilege(), /** Overrides `[node] api_port`; 0 = ephemeral (tests). */ val apiPort: Int? = null, /** Overrides `[node] port`; 0 = ephemeral (tests). */ val listenPort: Int? = null, val mac: String? = null, /** `POST /v1/node/shutdown`: the desktop exits the process; Android stops the foreground service. */ val onShutdownRequest: () -&gt; Unit = {}, )</ID>
+    <ID>LongParameterList:EnvelopeTest.kt$EnvelopeTest.FutureEnvelope$( @CborLabel(0) val v: Int, @CborLabel(1) val id: String, @CborLabel(2) val from: String, @CborLabel(4) val type: String, @CborLabel(5) val cap: String, @CborLabel(6) val cls: Int, @CborLabel(10) val payload: ByteArray, @CborLabel(42) val somethingNew: String, )</ID>
+    <ID>LongParameterList:FilesPlugin.kt$FilesPlugin$(id: String, peer: NodeId, dir: String, bytes: Long, total: Long, rate: Long)</ID>
+    <ID>LongParameterList:GrantChecker.kt$AuditLog$(ts: Long, peer: String, type: String, cap: String, decision: String, detail: String?, count: Int)</ID>
+    <ID>LongParameterList:Model.kt$FileOffer$( /** ULID — stable across reconnects, this is the resume key. */ val transferId: String, /** Basename only, and still attacker-controlled: always run through [Names.sanitize]. */ val name: String, val size: Long, val mime: String? = null, val rootHash: ByteArray, /** BLAKE3 per chunk, 32 bytes each, in order. */ val chunkHashes: ByteArray, /** Byte offset of each chunk start. */ val chunkBoundaries: LongArray, val modifiedAt: Long, )</ID>
+    <ID>LongParameterList:NetTransport.kt$NetTransport.Link$( val peer: NodeId, result: HandshakeResult, val outgoing: Boolean, val remoteHost: InetAddress, val peerListenPort: Int, peerUdpPort: Int, val peerRecvTag: Long, val recvTag: Long, val control: RecordChannel, )</ID>
+    <ID>LongParameterList:NetTransport.kt$NetTransport.NetPairing$( override val id: String, override val sas: String, override val peer: PairingInfo, override val initiator: Boolean, override val address: PeerAddress, private val ch: RecordChannel, private val socket: Socket, )</ID>
+    <ID>LongParameterList:Node.kt$Node$( val keys: KeyRing, val config: Config, private val dbFactory: SqlDriverFactory, val transport: Transport, val platform: Platform, val appVersion: String, plugins: List&lt;Plugin&gt;, val dataDir: Path, private val discovery: Discovery = NoDiscovery(), val privilege: PrivilegeProvider = NoPrivilege(), val clock: ClockService = ClockService(), val log: Logger, displayNameDefault: String = "CONNECT", adminByDefault: Boolean = platform != Platform.ANDROID, /** Optional, e.g. the desktop's MAC for Wake-on-LAN. */ private val mac: String? = null, )</ID>
+    <ID>LongParameterList:PluginHost.kt$PluginHost$(from: NodeId, nowMicros: Long, type: String, cap: String, cls: StreamClass, payload: ByteArray, to: NodeId?, corr: String?)</ID>
+    <ID>LongParameterList:SecureChannel.kt$NoiseHandshake$( pattern: Handshake.Pattern, role: Role, id: Identity, remote: ByteArray?, trusted: Set&lt;PublicKey&gt;, trustAny: Boolean, )</ID>
+    <ID>LoopWithTooManyJumpStatements:FastCdc.kt$FastCdc$while</ID>
+    <ID>LoopWithTooManyJumpStatements:LoopbackTransport.kt$SimLink$while</ID>
+    <ID>LoopWithTooManyJumpStatements:NetTransport.kt$NetTransport$while</ID>
+    <ID>MagicNumber:AndroidFleetProbe.kt$AndroidFleetProbe$100</ID>
+    <ID>MagicNumber:AndroidFleetProbe.kt$AndroidFleetProbe$127</ID>
+    <ID>MagicNumber:AndroidFleetProbe.kt$AndroidFleetProbe$28</ID>
+    <ID>MagicNumber:AndroidFleetProbe.kt$AndroidFleetProbe$29</ID>
+    <ID>MagicNumber:ApiServer.kt$ApiRoutes$500</ID>
+    <ID>MagicNumber:ApiServer.kt$ApiServer$101</ID>
+    <ID>MagicNumber:ApiServer.kt$ApiServer$20</ID>
+    <ID>MagicNumber:ApiServer.kt$ApiServer$200</ID>
+    <ID>MagicNumber:ApiServer.kt$IdempotencyCache$10</ID>
+    <ID>MagicNumber:ApiServer.kt$IdempotencyCache$60_000</ID>
+    <ID>MagicNumber:Caps.kt$GrantStore$3</ID>
+    <ID>MagicNumber:Caps.kt$GrantStore$4</ID>
+    <ID>MagicNumber:Caps.kt$GrantStore$5</ID>
+    <ID>MagicNumber:Caps.kt$GrantStore$6</ID>
+    <ID>MagicNumber:Caps.kt$GrantStore$7</ID>
+    <ID>MagicNumber:Codec.kt$FrameDecoder$0xff</ID>
+    <ID>MagicNumber:Codec.kt$FrameDecoder$3</ID>
+    <ID>MagicNumber:Codec.kt$FrameDecoder$4</ID>
+    <ID>MagicNumber:Codec.kt$Framing$0xff</ID>
+    <ID>MagicNumber:Codec.kt$Framing$3</ID>
+    <ID>MagicNumber:Codec.kt$Framing$4</ID>
+    <ID>MagicNumber:Commands.kt$150</ID>
+    <ID>MagicNumber:Commands.kt$20</ID>
+    <ID>MagicNumber:Commands.kt$250</ID>
+    <ID>MagicNumber:Commands.kt$3</ID>
+    <ID>MagicNumber:Commands.kt$3600</ID>
+    <ID>MagicNumber:Commands.kt$3_600_000</ID>
+    <ID>MagicNumber:Commands.kt$40</ID>
+    <ID>MagicNumber:Commands.kt$50</ID>
+    <ID>MagicNumber:Commands.kt$6</ID>
+    <ID>MagicNumber:Commands.kt$60</ID>
+    <ID>MagicNumber:Commands.kt$60_000</ID>
+    <ID>MagicNumber:Commands.kt$86400</ID>
+    <ID>MagicNumber:Commands.kt$86_400_000</ID>
+    <ID>MagicNumber:Commands.kt$ProgressBar$100</ID>
+    <ID>MagicNumber:Commands.kt$ProgressBar$200</ID>
+    <ID>MagicNumber:Commands.kt$ProgressBar$30</ID>
+    <ID>MagicNumber:ConnectClient.kt$ConnectClient$400</ID>
+    <ID>MagicNumber:ConnectClient.kt$ConnectClient$500</ID>
+    <ID>MagicNumber:ConnectController.kt$ConnectController$250L</ID>
+    <ID>MagicNumber:ConnectController.kt$ConnectController$2_000</ID>
+    <ID>MagicNumber:ConnectNotifications.kt$ConnectNotifications$100</ID>
+    <ID>MagicNumber:ConnectService.kt$ConnectService$100</ID>
+    <ID>MagicNumber:ConnectService.kt$ConnectService$15_000</ID>
+    <ID>MagicNumber:ConnectService.kt$ConnectService$250</ID>
+    <ID>MagicNumber:ConnectService.kt$ConnectService$29</ID>
+    <ID>MagicNumber:ConnectService.kt$ConnectService$40</ID>
+    <ID>MagicNumber:ConnectService.kt$ConnectService.Companion$31</ID>
+    <ID>MagicNumber:Crypto.kt$6</ID>
+    <ID>MagicNumber:Crypto.kt$Aead$128</ID>
+    <ID>MagicNumber:Crypto.kt$BcNoiseCryptography$4</ID>
+    <ID>MagicNumber:Crypto.kt$Identity.Companion$10</ID>
+    <ID>MagicNumber:DaemonControl.kt$DaemonControl$100</ID>
+    <ID>MagicNumber:DaemonControl.kt$DaemonControl$200</ID>
+    <ID>MagicNumber:DeviceScreen.kt$999</ID>
+    <ID>MagicNumber:Discovery.kt$Backoff$250</ID>
+    <ID>MagicNumber:Discovery.kt$Backoff$30_000L</ID>
+    <ID>MagicNumber:Discovery.kt$Backoff$5</ID>
+    <ID>MagicNumber:Discovery.kt$Backoff$501</ID>
+    <ID>MagicNumber:Envelope.kt$Envelope$10</ID>
+    <ID>MagicNumber:Envelope.kt$Envelope$3</ID>
+    <ID>MagicNumber:Envelope.kt$Envelope$4</ID>
+    <ID>MagicNumber:Envelope.kt$Envelope$5</ID>
+    <ID>MagicNumber:Envelope.kt$Envelope$6</ID>
+    <ID>MagicNumber:Envelope.kt$Envelope$7</ID>
+    <ID>MagicNumber:Envelope.kt$Envelope$9</ID>
+    <ID>MagicNumber:FastCdc.kt$FastCdc$0x2545F4914F6CDD1DL</ID>
+    <ID>MagicNumber:FastCdc.kt$FastCdc$0xff</ID>
+    <ID>MagicNumber:FilesPlugin.kt$FilesPlugin$0xff</ID>
+    <ID>MagicNumber:FilesPlugin.kt$FilesPlugin$10</ID>
+    <ID>MagicNumber:FilesPlugin.kt$FilesPlugin$1_000_000_000L</ID>
+    <ID>MagicNumber:FilesPlugin.kt$FilesPlugin$3</ID>
+    <ID>MagicNumber:FilesPlugin.kt$FilesPlugin$4</ID>
+    <ID>MagicNumber:FilesPlugin.kt$FilesPlugin$5</ID>
+    <ID>MagicNumber:FilesPlugin.kt$FilesPlugin$6</ID>
+    <ID>MagicNumber:FilesPlugin.kt$FilesPlugin$7</ID>
+    <ID>MagicNumber:FilesPlugin.kt$FilesPlugin$86_400_000L</ID>
+    <ID>MagicNumber:FilesPlugin.kt$FilesPlugin.Companion$10</ID>
+    <ID>MagicNumber:FilesPlugin.kt$FilesPlugin.Companion$20</ID>
+    <ID>MagicNumber:FilesPlugin.kt$FilesPlugin.Companion$30</ID>
+    <ID>MagicNumber:FilesPlugin.kt$FilesPlugin.Companion$5</ID>
+    <ID>MagicNumber:Format.kt$Format$100</ID>
+    <ID>MagicNumber:Format.kt$Format$100_000</ID>
+    <ID>MagicNumber:Format.kt$Format$3</ID>
+    <ID>MagicNumber:Format.kt$Format$6</ID>
+    <ID>MagicNumber:Format.kt$Format$65535</ID>
+    <ID>MagicNumber:GrantChecker.kt$AuditLog$3</ID>
+    <ID>MagicNumber:GrantChecker.kt$AuditLog$4</ID>
+    <ID>MagicNumber:GrantChecker.kt$AuditLog$5</ID>
+    <ID>MagicNumber:GrantChecker.kt$AuditLog$6</ID>
+    <ID>MagicNumber:GrantChecker.kt$AuditLog$60_000</ID>
+    <ID>MagicNumber:HomeScreen.kt$100</ID>
+    <ID>MagicNumber:HomeScreen.kt$3</ID>
+    <ID>MagicNumber:KeystoreSecretStore.kt$KeystoreSecretStore$256</ID>
+    <ID>MagicNumber:Locks.kt$Locks$29</ID>
+    <ID>MagicNumber:LoopbackTransport.kt$SimLink$1_000_000_000L</ID>
+    <ID>MagicNumber:LoopbackTransport.kt$SimLink$28</ID>
+    <ID>MagicNumber:LoopbackTransport.kt$SimLink$2_000_000</ID>
+    <ID>MagicNumber:LoopbackTransport.kt$SimLink$40</ID>
+    <ID>MagicNumber:LoopbackTransport.kt$SimLink$50</ID>
+    <ID>MagicNumber:Main.kt$400</ID>
+    <ID>MagicNumber:Main.kt$401</ID>
+    <ID>MagicNumber:Main.kt$403</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$33</ID>
+    <ID>MagicNumber:NetTransport.kt$NetTransport$0xff</ID>
+    <ID>MagicNumber:NetTransport.kt$NetTransport$10_000_000</ID>
+    <ID>MagicNumber:NetTransport.kt$NetTransport$20</ID>
+    <ID>MagicNumber:NetTransport.kt$NetTransport$2048</ID>
+    <ID>MagicNumber:NetTransport.kt$NetTransport.NetPairing$200</ID>
+    <ID>MagicNumber:NetTransport.kt$SocketHandshakeIo$65_535</ID>
+    <ID>MagicNumber:Node.kt$Node$2000</ID>
+    <ID>MagicNumber:Node.kt$Node$500</ID>
+    <ID>MagicNumber:Node.kt$Node$60_000</ID>
+    <ID>MagicNumber:NsdDiscovery.kt$NsdDiscovery$34</ID>
+    <ID>MagicNumber:NsdDiscovery.kt$NsdDiscovery.&lt;no name provided&gt;$34</ID>
+    <ID>MagicNumber:PeerRegistry.kt$PeerRegistry$10</ID>
+    <ID>MagicNumber:PeerRegistry.kt$PeerRegistry$11</ID>
+    <ID>MagicNumber:PeerRegistry.kt$PeerRegistry$3</ID>
+    <ID>MagicNumber:PeerRegistry.kt$PeerRegistry$4</ID>
+    <ID>MagicNumber:PeerRegistry.kt$PeerRegistry$5</ID>
+    <ID>MagicNumber:PeerRegistry.kt$PeerRegistry$6</ID>
+    <ID>MagicNumber:PeerRegistry.kt$PeerRegistry$7</ID>
+    <ID>MagicNumber:PeerRegistry.kt$PeerRegistry$9</ID>
+    <ID>MagicNumber:PingPlugin.kt$PingPlugin$100</ID>
+    <ID>MagicNumber:PingPlugin.kt$PingPlugin$10_000</ID>
+    <ID>MagicNumber:PingPlugin.kt$PingPlugin$20</ID>
+    <ID>MagicNumber:PingPlugin.kt$PingPlugin$2000</ID>
+    <ID>MagicNumber:PingPlugin.kt$PingPlugin$60_000</ID>
+    <ID>MagicNumber:PingPlugin.kt$PingPlugin.Companion$0.50</ID>
+    <ID>MagicNumber:PingPlugin.kt$PingPlugin.Companion$0.95</ID>
+    <ID>MagicNumber:PingPlugin.kt$PingPlugin.Companion$0.99</ID>
+    <ID>MagicNumber:Plugin.kt$NoPrivilege$1080</ID>
+    <ID>MagicNumber:Plugin.kt$NoPrivilege$1920</ID>
+    <ID>MagicNumber:PluginHost.kt$PluginHost$3</ID>
+    <ID>MagicNumber:PluginHost.kt$PluginHost$3_600_000_000_000L</ID>
+    <ID>MagicNumber:PluginHost.kt$PluginHost$60_000_000_000L</ID>
+    <ID>MagicNumber:Qos.kt$BulkPacer$0.002</ID>
+    <ID>MagicNumber:Qos.kt$BulkPacer$0.10</ID>
+    <ID>MagicNumber:Qos.kt$BulkPacer$0.35</ID>
+    <ID>MagicNumber:Qos.kt$BulkPacer$0.80</ID>
+    <ID>MagicNumber:Qos.kt$BulkPacer$0.95</ID>
+    <ID>MagicNumber:Qos.kt$BulkPacer$1.1</ID>
+    <ID>MagicNumber:Qos.kt$BulkPacer$1.5</ID>
+    <ID>MagicNumber:Qos.kt$BulkPacer$1e-9</ID>
+    <ID>MagicNumber:Qos.kt$BulkPacer$1e9</ID>
+    <ID>MagicNumber:Qos.kt$BulkPacer$20</ID>
+    <ID>MagicNumber:Qos.kt$BulkPacer$200_000L</ID>
+    <ID>MagicNumber:Qos.kt$BulkPacer$4</ID>
+    <ID>MagicNumber:Qos.kt$BulkPacer$4.0</ID>
+    <ID>MagicNumber:Routes.kt$Routes$100</ID>
+    <ID>MagicNumber:Routes.kt$Routes$10_000</ID>
+    <ID>MagicNumber:Routes.kt$Routes$20</ID>
+    <ID>MagicNumber:Routes.kt$Routes$200</ID>
+    <ID>MagicNumber:Routes.kt$Routes$50</ID>
+    <ID>MagicNumber:Saf.kt$DestinationStore$42</ID>
+    <ID>MagicNumber:SecureChannel.kt$DatagramCipher$0xff</ID>
+    <ID>MagicNumber:SecureChannel.kt$DatagramCipher$12</ID>
+    <ID>MagicNumber:SecureChannel.kt$DatagramCipher$4</ID>
+    <ID>MagicNumber:SecureChannel.kt$StreamCipher$4</ID>
+    <ID>MagicNumber:Storage.kt$Names$200</ID>
+    <ID>MagicNumber:Ulid.kt$Base32$0xff</ID>
+    <ID>MagicNumber:Ulid.kt$Base32$31</ID>
+    <ID>MagicNumber:Ulid.kt$Base32$4</ID>
+    <ID>MagicNumber:Ulid.kt$Base32$5</ID>
+    <ID>MagicNumber:Ulid.kt$Ulid$0xff</ID>
+    <ID>MagicNumber:Ulid.kt$Ulid$10</ID>
+    <ID>MagicNumber:Ulid.kt$Ulid$26</ID>
+    <ID>MagicNumber:Ulid.kt$Ulid$31</ID>
+    <ID>MagicNumber:Ulid.kt$Ulid$5</ID>
+    <ID>MagicNumber:Ulid.kt$Ulid$9</ID>
+    <ID>MagicNumber:Watchdog.kt$Watchdog$15</ID>
+    <ID>MatchingDeclarationName:ConnectApp.kt$Route</ID>
+    <ID>MatchingDeclarationName:ShareScreen.kt$SharedItem</ID>
+    <ID>NestedBlockDepth:FilesPlugin.kt$FilesPlugin$private suspend fun runOutgoing(id: String, peer: NodeId)</ID>
+    <ID>NestedBlockDepth:FilesPlugin.kt$FilesPlugin$private suspend fun sendChunks(o: Outgoing, peer: NodeId, offer: FileOffer, chunks: List&lt;Int&gt;, reader: RandomReader): Boolean</ID>
+    <ID>NestedBlockDepth:NetTransport.kt$NetTransport$private fun readLoop(link: Link, ch: RecordChannel, verifyFirst: Boolean = false)</ID>
+    <ID>ReturnCount:ApiServer.kt$ApiServer$fun installedRoutes(): List&lt;String&gt;</ID>
+    <ID>ReturnCount:ApiServer.kt$IdempotencyCache$@Synchronized fun get(key: String): Reply?</ID>
+    <ID>ReturnCount:Codec.kt$FrameDecoder$fun next(): ByteArray?</ID>
+    <ID>ReturnCount:Commands.kt$private fun Ctx.confirmPrompt(question: String, yes: Boolean): Boolean</ID>
+    <ID>ReturnCount:ConnectService.kt$ConnectService$private suspend fun waitForFiles(): FilesPlugin?</ID>
+    <ID>ReturnCount:DaemonControl.kt$DaemonControl$fun locate(): Path?</ID>
+    <ID>ReturnCount:Discovery.kt$Announcement.Companion$fun parseTxt(txt: Map&lt;String, String&gt;, host: String): DiscoveredPeer?</ID>
+    <ID>ReturnCount:FilesPlugin.kt$FilesPlugin$private suspend fun onChunk(peer: NodeId, payload: ByteArray)</ID>
+    <ID>ReturnCount:FilesPlugin.kt$FilesPlugin$private suspend fun onDone(peer: NodeId, d: Done)</ID>
+    <ID>ReturnCount:FilesPlugin.kt$FilesPlugin$private suspend fun onOffer(peer: NodeId, offer: FileOffer)</ID>
+    <ID>ReturnCount:FilesPlugin.kt$FilesPlugin$private suspend fun runOutgoing(id: String, peer: NodeId)</ID>
+    <ID>ReturnCount:FilesPlugin.kt$FilesPlugin$private suspend fun sendChunks(o: Outgoing, peer: NodeId, offer: FileOffer, chunks: List&lt;Int&gt;, reader: RandomReader): Boolean</ID>
+    <ID>ReturnCount:Format.kt$Format$fun address(input: String, defaultPort: Int = DEFAULT_PORT): String?</ID>
+    <ID>ReturnCount:GrantChecker.kt$GrantChecker$fun check(subject: NodeId, obj: NodeId, cap: String): Decision</ID>
+    <ID>ReturnCount:JmdnsDiscovery.kt$JmdnsDiscovery.&lt;no name provided&gt;$override fun serviceResolved(event: ServiceEvent)</ID>
+    <ID>ReturnCount:LoopbackTransport.kt$LoopbackTransport$internal fun receiveFrame(from: NodeId, frame: ByteArray)</ID>
+    <ID>ReturnCount:LoopbackTransport.kt$SimLink$fun datagram(frame: ByteArray): Boolean</ID>
+    <ID>ReturnCount:Main.kt$fun runCli(argv: Array&lt;String&gt;, env: CliEnv = CliEnv()): Int</ID>
+    <ID>ReturnCount:NetTransport.kt$NetTransport$@Synchronized private fun register(link: Link): Boolean</ID>
+    <ID>ReturnCount:NetTransport.kt$NetTransport$private fun onEnvelope(link: Link, env: Envelope, viaUdp: Boolean)</ID>
+    <ID>ReturnCount:Node.kt$Node$private fun canIssueOver(obj: NodeId): Boolean</ID>
+    <ID>ReturnCount:Node.kt$Node$private fun onCapRevoke(peer: NodeId, r: Revocation)</ID>
+    <ID>ReturnCount:Node.kt$Node$private fun startDialer(peer: NodeId)</ID>
+    <ID>ReturnCount:Node.kt$Node$private fun verifiedFromPeer(peer: NodeId, g: Grant): Boolean</ID>
+    <ID>ReturnCount:Node.kt$Node$private suspend fun helloLocked(peer: NodeId, hello: Hello)</ID>
+    <ID>ReturnCount:Node.kt$Node$private suspend fun onIncoming(peer: NodeId, env: Envelope)</ID>
+    <ID>ReturnCount:Node.kt$Node$suspend fun connectTo(address: PeerAddress): Result&lt;Unit&gt;</ID>
+    <ID>ReturnCount:Node.kt$Node$suspend fun diagnose(peer: NodeId): LinkDiagnosis</ID>
+    <ID>ReturnCount:Node.kt$Node.&lt;no name provided&gt;$override fun checkKey(nodeId: NodeId, staticKey: ByteArray): KeyCheck</ID>
+    <ID>ReturnCount:NsdDiscovery.kt$NsdDiscovery$private fun accept(info: NsdServiceInfo, addresses: List&lt;InetAddress&gt;)</ID>
+    <ID>ReturnCount:OwnerOnlyFiles.kt$OwnerOnlyFiles$fun isOwnerOnly(p: Path): Boolean</ID>
+    <ID>ReturnCount:PeerRegistry.kt$PeerRegistry$fun resolve(query: String): List&lt;PeerRecord&gt;</ID>
+    <ID>ReturnCount:PluginHost.kt$PluginHost$private suspend fun approved(peer: NodeId, env: Envelope, mode: GrantMode): Boolean</ID>
+    <ID>ReturnCount:PluginHost.kt$PluginHost$suspend fun dispatch(peerId: NodeId, env: Envelope)</ID>
+    <ID>ReturnCount:RealtimeFilter.kt$RealtimeFilter$fun check(env: Envelope, localTsOfMessage: Long?, nowLocalMicros: Long): Verdict</ID>
+    <ID>ReturnCount:Routes.kt$Routes$fun device(ref: String): NodeId</ID>
+    <ID>ReturnCount:Saf.kt$AndroidDestination$override fun createPart(name: String, size: Long): PartFile</ID>
+    <ID>ReturnCount:Saf.kt$AndroidDestination$override fun finalize(part: PartFile, name: String): String</ID>
+    <ID>ReturnCount:Saf.kt$AndroidSources$override fun resolve(ref: String): FileSource?</ID>
+    <ID>ReturnCount:Saf.kt$DestinationStore$private fun probe(cr: ContentResolver, tree: Uri): TreeCapabilities</ID>
+    <ID>ReturnCount:SecureChannel.kt$DatagramCipher$fun open(packet: ByteArray, off: Int, len: Int, headerLen: Int): ByteArray?</ID>
+    <ID>ReturnCount:Storage.kt$PathSources$override fun resolve(ref: String): FileSource?</ID>
+    <ID>SpreadOperator:Commands.kt$( // ------------------------------------------------------------------------------------------ status &amp; devices Command(listOf("status"), "status [--json]", "Fleet at a glance.", read = true) { a -&gt; val s = api.state() emit(a.json, dev.connect.api.model.StateSnapshot.serializer(), s) { out.println("${s.node.name} ${s.node.platform.lowercase()} ${if (s.node.admin) "admin" else "member"} v${s.node.version} " + "${if (s.node.ready) "ready" else "starting"} port ${s.node.listenPort}") out.println("keys: ${s.node.keyStore}") if (s.devices.isEmpty()) out.println("\nno devices yet — `connect pair &lt;address&gt;`") else { out.println() s.devices.forEach { d -&gt; val extra = listOfNotNull( d.batteryPct?.let { "$it%${if (d.charging == true) "+" else ""}" }, if (d.connected &amp;&amp; d.rttMicros &gt; 0) "%.1f ms".format(d.rttMicros / 1000.0) else null, if (!d.connected &amp;&amp; d.paired) "seen ${ago(d.lastSeen)}" else null, if (!d.paired) "not paired" else null, if (d.needsRepair) "re-pair required" else null, ) out.println(" ${dot(d)} ${d.name.padEnd(20)} ${d.platform.lowercase().padEnd(8)} ${extra.joinToString(" ")}") } } val active = s.transfers.filter { !it.done } if (active.isNotEmpty()) { out.println("\ntransfers:") active.forEach { t -&gt; out.println(" ${if (t.direction == "OUT") "↑" else "↓"} ${t.name} ${human(t.bytes)}/${human(t.size)} ${t.state.lowercase()}") } } if (s.pairings.isNotEmpty()) { out.println("\npairing waiting: " + s.pairings.joinToString { "${it.name} (${spaced(it.sas)})" } + " — `connect pair accept`") } if (s.prompts.isNotEmpty()) out.println("questions waiting: ${s.prompts.size} — `connect prompts`") } }, Command(listOf("devices"), "devices [--json]", "Paired and discovered devices.", read = true) { a -&gt; val list = api.devices() emit(a.json, ListSerializer(DeviceView.serializer()), list) { if (list.isEmpty()) { out.println("no devices — `connect pair &lt;address&gt;`"); return@emit } out.println(table(listOf("", "NAME", "ID", "PLATFORM", "STATE", "ADDRESS"), list.map { d -&gt; listOf(dot(d), d.name, d.id, d.platform.lowercase(), when { d.needsRepair -&gt; "re-pair"; d.connected -&gt; "connected"; d.paired -&gt; "offline"; else -&gt; "discovered" }, d.address ?: "") })) } }, Command(listOf("devices", "delete"), "devices delete &lt;device&gt; --confirm", "Unpair a device. It must re-pair in person.", flags = setOf("confirm"), args = 1..1) { a -&gt; if (!a.flag("confirm")) usage("`devices delete` is destructive — add --confirm") api.unpair(a.arg(0)); out.println("unpaired ${a.arg(0)}") }, Command(listOf("devices", "connect"), "devices connect &lt;address&gt;", "Connect to a paired device by address (manual entry).", args = 1..1) { a -&gt; api.connect(a.arg(0)); out.println("connected to ${a.arg(0)}") }, Command(listOf("diagnose"), "diagnose &lt;device&gt; [--json]", "Explain why a device is unreachable.", read = true, args = 1..1) { a -&gt; val r = api.diagnose(a.arg(0)) emit(a.json, dev.connect.api.model.Diagnosis.serializer(), r) { out.println(r.message) } }, // ------------------------------------------------------------------------------------------ pairing Command(listOf("pair"), "pair &lt;address&gt; [--yes] [--json]", "Pair with the device at &lt;address&gt;. Prints the six-digit code; confirm it matches the other screen.", flags = setOf("yes", "json"), args = 1..1) { a -&gt; val p = api.pair(a.arg(0)) if (!a.json) { err.println("\n ${spaced(p.sas)}\n") err.println("Check that ${p.name} shows the same code, and accept there too.") } if (!confirmPrompt("Does ${p.name} show ${spaced(p.sas)}?", a.flag("yes") || a.json)) { api.confirm(p.id, accept = false); throw Fail(Exit.ERROR, "pairing cancelled") } if (!a.json) err.println("waiting for ${p.name} to confirm…") api.confirm(p.id, sas = p.sas) if (a.json) out.println(pretty.encodeToString(JsonObject.serializer(), buildJsonObject { put("paired", true); put("device", p.peer); put("name", p.name); put("sas", p.sas) })) else out.println("paired with ${p.name}") }, Command(listOf("pair", "accept"), "pair accept [device] [--sas CODE] [--yes]", "Accept an incoming pairing after comparing the code.", flags = setOf("yes"), options = setOf("sas"), args = 0..1) { a -&gt; val pending = api.pairings().filter { !it.initiator } val p = when { a.positionals.isNotEmpty() -&gt; pending.firstOrNull { it.name.lowercase().startsWith(a.arg(0).lowercase()) || it.peer.startsWith(a.arg(0)) } ?: throw Fail(Exit.ERROR, "no incoming pairing from ${a.arg(0)}") pending.size == 1 -&gt; pending[0] pending.isEmpty() -&gt; throw Fail(Exit.ERROR, "no incoming pairing — start one from the other device") else -&gt; usage("several pairings waiting: ${pending.joinToString { it.name }} — name one") } val sas = a.opt("sas") if (sas == null &amp;&amp; !confirmPrompt("${p.name} wants to pair. Does it show ${spaced(p.sas)}?", a.flag("yes"))) { api.confirm(p.id, accept = false); throw Fail(Exit.ERROR, "pairing rejected") } api.confirm(p.id, sas = sas ?: p.sas) out.println("paired with ${p.name}") }, Command(listOf("pair", "reject"), "pair reject [device]", "Reject an incoming pairing.", args = 0..1) { a -&gt; val pending = api.pairings() val p = pending.firstOrNull { a.positionals.isEmpty() || it.name.lowercase().startsWith(a.arg(0).lowercase()) } ?: throw Fail(Exit.ERROR, "no pairing waiting") api.confirm(p.id, accept = false); out.println("rejected ${p.name}") }, Command(listOf("pairings"), "pairings [--json]", "Pairings waiting for confirmation.", read = true) { a -&gt; val list = api.pairings() emit(a.json, ListSerializer(dev.connect.api.model.PairingView.serializer()), list) { if (list.isEmpty()) out.println("nothing waiting") list.forEach { out.println("${if (it.initiator) "→" else "←"} ${it.name} ${spaced(it.sas)} ${it.address}") } } }, // ------------------------------------------------------------------------------------------ files Command(listOf("send"), "send &lt;file...&gt; --to &lt;device&gt; [--queue] [--json]", "Send files. Progress on stderr, results on stdout. --queue returns immediately.", flags = setOf("queue", "json"), options = setOf("to"), args = 1..Int.MAX_VALUE) { a -&gt; val to = a.opt("to") ?: usage("--to &lt;device&gt; is required") val files = a.positionals.map { Path.of(it).toAbsolutePath().normalize() } files.firstOrNull { !Files.isRegularFile(it) }?.let { throw Fail(Exit.ERROR, "error: no such file: $it") } sendFiles(files, to, a.flag("queue"), a.json) }, Command(listOf("transfers"), "transfers [--json]", "Transfers, newest first.", read = true) { a -&gt; val list = api.transfers() emit(a.json, ListSerializer(TransferDto.serializer()), list) { if (list.isEmpty()) out.println("no transfers") else out.println(table(listOf("ID", "DIR", "NAME", "SIZE", "STATE", "PEER"), list.map { listOf(it.transferId, if (it.direction == "OUT") "↑" else "↓", it.name, human(it.size), it.state.lowercase(), it.peer) })) } }, *listOf("pause", "resume", "cancel").map { verb -&gt; Command(listOf("transfers", verb), "transfers $verb &lt;id&gt;", "${verb.replaceFirstChar(Char::uppercase)} a transfer.", args = 1..1) { a -&gt; api.transferAction(a.arg(0), verb); out.println("${mapOf("pause" to "paused", "resume" to "resumed", "cancel" to "cancelled")[verb]} ${a.arg(0)}") } }.toTypedArray(), Command(listOf("pull"), "pull &lt;device&gt;:&lt;path&gt; &lt;dir&gt;", "Fetch files from a device (not in this build).", args = 0..2) { throw Fail(Exit.ERROR, "error: `connect pull` needs remote browsing, which is not implemented yet — send from the device instead") }, // ------------------------------------------------------------------------------------------ clipboard &amp; input Command(listOf("clip"), "clip [--set TEXT [--to DEVICE|all] [--sensitive]] [--json]", "Print or set the clipboard.", read = true, flags = setOf("sensitive"), options = setOf("set", "to")) { a -&gt; val set = a.opt("set") if (set != null) { api.setClipboard(set, a.opt("to"), a.flag("sensitive")) if (a.json) out.println("""{"ok":true}""") else out.println("clipboard set${a.opt("to")?.let { " and sent to $it" } ?: ""}") } else { val c = api.clipboard() emit(a.json, dev.connect.api.model.ClipboardView.serializer(), c) { out.println(c.text ?: "") } } }, Command(listOf("clip", "history"), "clip history [--limit N] [--json]", "Clipboard history.", read = true, options = setOf("limit")) { a -&gt; val h = api.clipboardHistory(a.opt("limit")?.toIntOrNull() ?: 20) emit(a.json, ListSerializer(dev.connect.api.model.ClipboardView.serializer()), h) { h.forEach { out.println("${ago(it.at).padEnd(12)} ${it.source ?: "local"} ${(it.text ?: "").replace("\n", "⏎").take(80)}") } } }, Command(listOf("cross"), "cross &lt;device&gt;", "Jump the cursor to a device now.", args = 1..1) { a -&gt; api.cross(a.arg(0)); out.println("cursor on ${a.arg(0)}") }, // ------------------------------------------------------------------------------------------ capabilities Command(listOf("caps"), "caps [--json]", "The capability matrix.", read = true) { a -&gt; val m = api.caps() val names = if (a.json) emptyMap() else api.devices().associate { it.id to it.name } + (api.node().let { mapOf(it.id to "${it.name} (this)") }) emit(a.json, dev.connect.api.model.CapsMatrix.serializer(), m) { val rows = m.grants.sortedWith(compareBy({ it.subject }, { it.obj }, { it.cap })).map { listOf(names[it.subject] ?: it.subject, "→", names[it.obj] ?: it.obj, it.cap, it.mode.lowercase(), it.expiresAt?.let { e -&gt; Instant.ofEpochMilli(e).toString() } ?: "") } if (m.grants.isEmpty()) out.println("no grants") else out.println(table(listOf("SUBJECT", "", "OBJECT", "CAP", "MODE", "EXPIRES"), rows)) if (!m.canEdit) out.println("\n(read-only: this node is a member; change grants on the admin)") } }, Command(listOf("caps", "grant"), "caps grant &lt;device&gt; &lt;cap&gt; [--over DEVICE] [--mode persistent|per_session|ask_once] [--expires 2h]", "Let &lt;device&gt; use &lt;cap&gt; over this device (or --over another).", options = setOf("over", "mode", "expires"), args = 2..2) { a -&gt; val exp = a.opt("expires")?.let { System.currentTimeMillis() + parseDuration(it) } val g = api.grant(a.arg(0), a.opt("over") ?: "self", a.arg(1), (a.opt("mode") ?: "persistent").uppercase(), exp) out.println("granted ${g.cap} (${g.mode.lowercase()})") }, Command(listOf("caps", "revoke"), "caps revoke &lt;device&gt; &lt;cap&gt; [--over DEVICE]", "Revoke a grant.", options = setOf("over"), args = 2..2) { a -&gt; api.revoke(a.arg(0), a.opt("over") ?: "self", a.arg(1)); out.println("revoked ${a.arg(1)}") }, Command(listOf("caps", "panic"), "caps panic --confirm", "Revoke everything and rotate the admin key. Every device must re-pair.", flags = setOf("confirm")) { a -&gt; if (!a.flag("confirm")) usage("`caps panic` revokes everything — add --confirm") api.panic(); out.println("all grants revoked; admin key rotated. Re-pair each device in person.") }, Command(listOf("prompts"), "prompts [--json]", "Questions waiting for you (file offers, per-session grants).", read = true) { a -&gt; val list = api.prompts() emit(a.json, ListSerializer(dev.connect.api.model.PromptView.serializer()), list) { if (list.isEmpty()) out.println("nothing waiting") list.forEach { out.println("${it.id} ${it.peerName.ifEmpty { it.peer }} ${it.cap} ${it.detail ?: ""}") } } }, Command(listOf("prompts", "allow"), "prompts allow &lt;id&gt;", "Answer yes.", args = 1..1) { a -&gt; api.answer(a.arg(0), true); out.println("allowed") }, Command(listOf("prompts", "deny"), "prompts deny &lt;id&gt;", "Answer no.", args = 1..1) { a -&gt; api.answer(a.arg(0), false); out.println("denied") }, Command(listOf("role"), "role admin|member", "Set this node's role in the fleet.", args = 1..1) { a -&gt; val admin = when (a.arg(0)) { "admin" -&gt; true; "member" -&gt; false; else -&gt; usage("role is admin or member") } val n = api.setRole(admin); out.println("${n.name} is now ${if (n.admin) "the admin" else "a member"}") }, // ------------------------------------------------------------------------------------------ diagnostics Command(listOf("latency"), "latency --peer &lt;device&gt; [--count N | --duration 60s] [--json]", "Measure round trips and show the per-stage table.", read = true, options = setOf("peer", "count", "duration")) { a -&gt; val peer = a.opt("peer") ?: usage("--peer &lt;device&gt; is required") val count = a.opt("count")?.toIntOrNull() ?: a.opt("duration")?.let { (parseDuration(it) / 50).toInt().coerceIn(1, 1000) } ?: 20 val r = api.latency(peer, count) emit(a.json, dev.connect.api.model.LatencyView.serializer(), r) { fun ms(u: Long) = "%.2f ms".format(u / 1000.0) out.println("${r.samples} samples, ${r.lost} lost — p50 ${ms(r.p50Micros)} p95 ${ms(r.p95Micros)} p99 ${ms(r.p99Micros)} max ${ms(r.maxMicros)}") out.println() out.println(table(listOf("STAGE", "P50", "P99", "NOTE"), r.stages.map { listOf(it.stage, ms(it.p50Micros), ms(it.p99Micros), it.note ?: "") })) } }, Command(listOf("ring"), "ring &lt;device&gt; [--stop]", "Ring a device at full volume (bypasses silent).", flags = setOf("stop"), args = 1..1) { a -&gt; api.ring(a.arg(0), a.flag("stop")); out.println(if (a.flag("stop")) "stopped" else "ringing ${a.arg(0)}") }, Command(listOf("watch"), "watch [topic-glob...] [--json]", "Tail the event stream (server-side filtered).", read = true, args = 0..Int.MAX_VALUE) { a -&gt; val topics = a.positionals.joinToString(",").ifEmpty { null } val fmt = DateTimeFormatter.ofPattern("HH:mm:ss.SSS").withZone(ZoneId.systemDefault()) api.events(topics).collect { e -&gt; if (a.json) out.println(ApiJson.json.encodeToString(EventDto.serializer(), e)) else out.println("${fmt.format(Instant.ofEpochMilli(e.ts / 1000))} ${e.topic.padEnd(18)} ${e.data}") out.flush() } }, Command(listOf("plugins"), "plugins [--json]", "Plugins and their health.", read = true) { a -&gt; val list = api.plugins() emit(a.json, ListSerializer(dev.connect.api.model.PluginView.serializer()), list) { out.println(table(listOf("PLUGIN", "VERSION", "HEALTH", "DETAIL"), list.map { listOf(it.id, "v${it.version}", it.health, it.detail ?: "") })) } }, Command(listOf("plugins", "restart"), "plugins restart &lt;id&gt;", "Restart one plugin.", args = 1..1) { a -&gt; val r = api.restartPlugin(a.arg(0)) if (!r.ok) throw Fail(Exit.ERROR, "error: ${a.arg(0)} failed to restart — see `connect plugins`") out.println("restarted ${a.arg(0)}") }, Command(listOf("audit"), "audit [--limit N] [--since EPOCH_MS] [--json]", "Recent audit log.", read = true, options = setOf("limit", "since")) { a -&gt; val list = api.audit(a.opt("since")?.toLongOrNull() ?: 0, a.opt("limit")?.toIntOrNull() ?: 50) emit(a.json, ListSerializer(dev.connect.api.model.AuditView.serializer()), list) { list.forEach { val times = if (it.count &gt; 1) " ×${it.count}" else "" out.println("${Instant.ofEpochMilli(it.ts)} ${it.decision.padEnd(8)} ${it.cap.padEnd(14)} ${it.type} ${it.peer}$times") } } }, Command(listOf("rules"), "rules [--list] [--dry-run]", "Automation rules (arrives with the rules engine).", flags = setOf("list", "dry-run")) { throw Fail(Exit.ERROR, "error: the rules engine is not part of this build yet") }, // ------------------------------------------------------------------------------------------ daemon &amp; shell Command(listOf("daemon", "status"), "daemon status [--json]", "Is the daemon running?", read = true) { a -&gt; val h = api.health() emit(a.json, dev.connect.api.model.HealthView.serializer(), h) { out.println("running — ${h.status}, up ${h.uptimeMs / 1000}s, plugins: ${h.plugins.joinToString { "${it.id} ${it.health}" }}") } }, Command(listOf("daemon", "start"), "daemon start", "Start the daemon in the background.") { DaemonControl.start(this) }, Command(listOf("daemon", "stop"), "daemon stop", "Stop the daemon.") { runCatching { api.shutdown() } .onFailure { if (it is dev.connect.api.client.DaemonUnreachable) { out.println("not running"); return@Command } else throw it } out.println("stopping") }, Command(listOf("shell", "install"), "shell install [--to DEVICE...]", "Add “Send to → CONNECT” entries (Windows SendTo folder), one per paired device unless --to is given.", options = setOf("to")) { a -&gt; ShellIntegration.install(this, a.opt("to")) }, Command(listOf("shell", "uninstall"), "shell uninstall", "Remove the Send To entries.") { ShellIntegration.uninstall(this) }, )</ID>
+    <ID>SpreadOperator:Node.kt$Node$(*sessions.keys.toTypedArray())</ID>
+    <ID>SwallowedException:ConnectController.kt$ConnectController$e: DaemonUnreachable</ID>
+    <ID>SwallowedException:ConnectController.kt$ConnectController$e: Exception</ID>
+    <ID>SwallowedException:ConnectController.kt$ConnectController$e: SlowConsumer</ID>
+    <ID>SwallowedException:ConnectController.kt$ConnectController$e: TokenUnavailable</ID>
+    <ID>SwallowedException:Main.kt$e: DaemonUnreachable</ID>
+    <ID>SwallowedException:Main.kt$e: SlowConsumer</ID>
+    <ID>SwallowedException:NetTransport.kt$NetTransport$e: IOException</ID>
+    <ID>SwallowedException:NetTransport.kt$NetTransport.NetPairing$e: IOException</ID>
+    <ID>SwallowedException:Routes.kt$Routes$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:Routes.kt$Routes$e: IllegalStateException</ID>
+    <ID>SwallowedException:Routes.kt$Routes$e: java.io.IOException</ID>
+    <ID>ThrowsCount:ConnectClient.kt$ConnectClient$suspend fun &lt;T&gt; call(method: HttpMethod, path: String, out: KSerializer&lt;T&gt;, body: String? = null, idempotencyKey: String? = null): T</ID>
+    <ID>ThrowsCount:ConnectClient.kt$ConnectClient.Companion$fun fromHome(home: Path): ConnectClient</ID>
+    <ID>ThrowsCount:NetTransport.kt$NetTransport$private suspend fun handleInbound(s: Socket)</ID>
+    <ID>ThrowsCount:NetTransport.kt$NetTransport$private suspend fun pairingAttempt(s: Socket, io: SocketHandshakeIo, r: HandshakeResult, initiator: Boolean, dialled: PeerAddress?): NetPairing</ID>
+    <ID>ThrowsCount:Routes.kt$Routes$fun device(ref: String): NodeId</ID>
+    <ID>ThrowsCount:SecureChannel.kt$NoiseHandshake$private suspend fun run(h0: Handshake, role: Role, io: HandshakeIo): HandshakeResult</ID>
+    <ID>TooGenericExceptionCaught:ApiServer.kt$ApiServer$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ConnectClient.kt$ConnectClient.Companion$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ConnectController.kt$ConnectController$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ConnectService.kt$ConnectService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ConnectService.kt$ConnectService$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:ConnectService.kt$ConnectService.Companion$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:FilesPlugin.kt$FilesPlugin$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:NetTransport.kt$NetTransport$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PluginHost.kt$PluginHost$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:TestSupport.kt$e: Exception</ID>
+    <ID>TooManyFunctions:AndroidPlatformActions.kt$AndroidPlatformActions : PlatformActions</ID>
+    <ID>TooManyFunctions:Caps.kt$GrantStore</ID>
+    <ID>TooManyFunctions:Clock.kt$ClockService : SyncedClock</ID>
+    <ID>TooManyFunctions:Components.kt$dev.connect.ui.tokens.Components.kt</ID>
+    <ID>TooManyFunctions:ConnectClient.kt$ConnectClient : Closeable</ID>
+    <ID>TooManyFunctions:ConnectService.kt$ConnectService : LifecycleService</ID>
+    <ID>TooManyFunctions:FilesPlugin.kt$FilesPlugin : Plugin</ID>
+    <ID>TooManyFunctions:FleetPlugin.kt$FleetPlugin : Plugin</ID>
+    <ID>TooManyFunctions:NetTransport.kt$NetTransport : ConnectingTransport</ID>
+    <ID>TooManyFunctions:Node.kt$Node</ID>
+    <ID>TooManyFunctions:NsdDiscovery.kt$NsdDiscovery : Discovery</ID>
+    <ID>TooManyFunctions:Parts.kt$dev.connect.ui.android.Parts.kt</ID>
+    <ID>TooManyFunctions:PlatformActions.kt$PlatformActions</ID>
+    <ID>TooManyFunctions:PluginHost.kt$PluginHost</ID>
+    <ID>TooManyFunctions:Routes.kt$Routes</ID>
+    <ID>TooManyFunctions:Saf.kt$AndroidDestination : Destination</ID>
+    <ID>UnusedPrivateProperty:build.gradle.kts$val desktopTest by getting { dependencies { implementation(kotlin("test")) implementation(libs.junit) // Skia natives so the gallery can be rendered headlessly to PNG (GalleryRenderTest). implementation(compose.desktop.currentOs) } }</ID>
+  </CurrentIssues>
+</SmellBaseline>

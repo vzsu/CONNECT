@@ -49,7 +49,10 @@ class QosTest {
         val trace = if (System.getProperty("connect.qos.trace") != null || System.getenv("QOS_TRACE") != null) scope.launch {
             while (isActive) {
                 val st = a.stats().peers["b"]
-                println("  t rate=${(st?.pacerRateBps ?: 0) / 1_000_000}Mb headroom=${"%.2f".format(st?.pacerHeadroom ?: 0.0)} rtt=${(st?.rttMicros ?: 0) / 1000.0}ms base=${(st?.baselineRttMicros ?: 0) / 1000.0}ms sent=${(st?.bulkBytesSent ?: 0) / 1000}KB")
+                println(
+                    "  t rate=${(st?.pacerRateBps ?: 0) / 1_000_000}Mb headroom=${"%.2f".format(st?.pacerHeadroom ?: 0.0)} " +
+                        "rtt=${(st?.rttMicros ?: 0) / 1000.0}ms base=${(st?.baselineRttMicros ?: 0) / 1000.0}ms sent=${(st?.bulkBytesSent ?: 0) / 1000}KB",
+                )
                 delay(250)
             }
         } else null
@@ -80,7 +83,10 @@ class QosTest {
         println("bulk throughput with pacer = ${100 * pacedBytes / unpacedBytes.coerceAtLeast(1)}% of unpaced (spec expects 80-90%, <60% = too aggressive)")
         // NFR-2: <= 40 ms p99. The 1.6x-of-idle ratio is reported, not asserted: on this simulated link idle p99 is
         // ~5 ms, far below real Wi-Fi, so the ratio is only meaningful on the real network (09-testing/device-matrix.md).
-        println("idle ${idle / 1000.0} ms, paced under bulk ${loaded / 1000.0} ms (${"%.2f".format(loaded.toDouble() / idle)}x idle), unpaced ${unpaced / 1000.0} ms")
+        println(
+            "idle ${idle / 1000.0} ms, paced under bulk ${loaded / 1000.0} ms (${"%.2f".format(loaded.toDouble() / idle)}x idle), " +
+                "unpaced ${unpaced / 1000.0} ms",
+        )
         assertTrue(loaded <= 40_000L, "paced p99 ${loaded}us exceeds the NFR-2 40 ms budget")
         assertTrue(unpaced > 3 * loaded, "pacing should clearly beat no pacing")
         assertTrue(100 * pacedBytes / unpacedBytes.coerceAtLeast(1) >= 60, "pacer too aggressive: bulk below 60% of unpaced")

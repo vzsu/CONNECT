@@ -31,7 +31,7 @@ class ChaosPlugin : Plugin {
     override suspend fun onStart(ctx: PluginContext) { this.ctx = ctx }
     override suspend fun onPeerUp(peer: PeerHandle) {}
     override suspend fun onPeerDown(peer: String, reason: DownReason) {}
-    override suspend fun handle(peer: PeerHandle, env: Envelope) { throw IllegalStateException("boom") }
+    override suspend fun handle(peer: PeerHandle, env: Envelope) { error("boom") }
     override suspend fun onStop() {}
 }
 
@@ -105,7 +105,10 @@ class PluginHostTest {
         val keys = dev.connect.core.session.crypto.KeyRing(dev.connect.core.session.crypto.InMemorySecretStore())
         val other = dev.connect.core.session.crypto.KeyRing(dev.connect.core.session.crypto.InMemorySecretStore())
         val pc = testNode("pc", net.join(keys.identity.nodeId), keys = keys, plugins = listOf(probe))
-        val phone = testNode("phone", net.join(other.identity.nodeId), keys = other, platform = Platform.ANDROID, plugins = listOf(ProbePlugin(cap = "screen.view")))
+        val phone = testNode(
+            "phone", net.join(other.identity.nodeId), keys = other, platform = Platform.ANDROID,
+            plugins = listOf(ProbePlugin(cap = "screen.view")),
+        )
         nodes += pc; nodes += phone
         pc.start(); phone.start()
         pc.completePairing(phone.pairingInfo(), PeerAddress("loopback", 1))

@@ -134,7 +134,10 @@ internal fun DaemonDown(link: Link, service: ServiceStatus, platform: PlatformAc
             service == ServiceStatus.STARTING || link == Link.Connecting -> Triple(Glyphs.WIFI, "Starting", "Bringing CONNECT up…")
             else -> Triple(Glyphs.ALERT, "Daemon stopped", "CONNECT isn't running on this device.")
         }
-        DotGlyph(glyph, dotSize = ConnectTokens.Size.glyphDotLarge, color = if (service == ServiceStatus.FAILED) ConnectTheme.palette.accent else ConnectTheme.palette.textPrimary)
+        DotGlyph(
+            glyph, dotSize = ConnectTokens.Size.glyphDotLarge,
+            color = if (service == ServiceStatus.FAILED) ConnectTheme.palette.accent else ConnectTheme.palette.textPrimary,
+        )
         Title(title)
         Body(detail, secondary = true, align = androidx.compose.ui.text.style.TextAlign.Center)
         when (service) {

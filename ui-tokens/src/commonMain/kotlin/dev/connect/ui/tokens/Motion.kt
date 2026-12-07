@@ -2,9 +2,9 @@ package dev.connect.ui.tokens
 
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.snap
 import androidx.compose.runtime.Composable
 
 /**
@@ -30,7 +30,7 @@ object Motion {
      * springy"): a bar that overshoots claims bytes that have not arrived. [ProgressPill] interpolates linearly over
      * this window by hand, frame by frame — no animation spec involved.
      */
-    const val progressLinearMillis = 250
+    const val PROGRESS_LINEAR_MILLIS = 250
 
     /** The same three springs for any animated type (Dp, Color, Offset…) — copies, not new parameterisations. */
     fun <T> standardOf(): SpringSpec<T> = SpringSpec(standard.dampingRatio, standard.stiffness)

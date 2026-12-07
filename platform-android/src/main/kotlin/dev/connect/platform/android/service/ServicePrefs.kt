@@ -1,7 +1,7 @@
 package dev.connect.platform.android.service
 
-import androidx.core.content.edit
 import android.content.Context
+import androidx.core.content.edit
 
 /** The few switches the service itself needs before the daemon (and its config) is up. */
 class ServicePrefs(context: Context) {

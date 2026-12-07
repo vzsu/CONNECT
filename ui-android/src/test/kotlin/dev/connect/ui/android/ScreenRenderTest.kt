@@ -98,7 +98,9 @@ class ScreenRenderTest {
             BatteryInfo(
                 ignoringOptimizations = !oemBanner,
                 oemBrand = "Realme / Oppo / OnePlus",
-                oemSteps = listOf("Settings → Battery → App battery management → CONNECT", "Allow background activity + Allow auto-launch", "Recents → lock CONNECT"),
+                oemSteps = listOf(
+                    "Settings → Battery → App battery management → CONNECT", "Allow background activity + Allow auto-launch", "Recents → lock CONNECT",
+                ),
                 oemStepsDone = if (oemBanner) setOf(0) else setOf(0, 1, 2),
                 oemDeepLink = true,
             ),

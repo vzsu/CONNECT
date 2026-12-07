@@ -95,9 +95,13 @@ val COMMANDS: List<Command> = listOf(
             val active = s.transfers.filter { !it.done }
             if (active.isNotEmpty()) {
                 out.println("\ntransfers:")
-                active.forEach { t -> out.println("  ${if (t.direction == "OUT") "↑" else "↓"} ${t.name}  ${human(t.bytes)}/${human(t.size)}  ${t.state.lowercase()}") }
+                active.forEach { t ->
+                    out.println("  ${if (t.direction == "OUT") "↑" else "↓"} ${t.name}  ${human(t.bytes)}/${human(t.size)}  ${t.state.lowercase()}")
+                }
             }
-            if (s.pairings.isNotEmpty()) out.println("\npairing waiting: " + s.pairings.joinToString { "${it.name} (${spaced(it.sas)})" } + " — `connect pair accept`")
+            if (s.pairings.isNotEmpty()) {
+                out.println("\npairing waiting: " + s.pairings.joinToString { "${it.name} (${spaced(it.sas)})" } + " — `connect pair accept`")
+            }
             if (s.prompts.isNotEmpty()) out.println("questions waiting: ${s.prompts.size} — `connect prompts`")
         }
     },
@@ -228,11 +232,12 @@ val COMMANDS: List<Command> = listOf(
         val m = api.caps()
         val names = if (a.json) emptyMap() else api.devices().associate { it.id to it.name } + (api.node().let { mapOf(it.id to "${it.name} (this)") })
         emit(a.json, dev.connect.api.model.CapsMatrix.serializer(), m) {
-            if (m.grants.isEmpty()) out.println("no grants")
-            else out.println(table(listOf("SUBJECT", "", "OBJECT", "CAP", "MODE", "EXPIRES"), m.grants.sortedWith(compareBy({ it.subject }, { it.obj }, { it.cap })).map {
+            val rows = m.grants.sortedWith(compareBy({ it.subject }, { it.obj }, { it.cap })).map {
                 listOf(names[it.subject] ?: it.subject, "→", names[it.obj] ?: it.obj, it.cap, it.mode.lowercase(),
                     it.expiresAt?.let { e -> Instant.ofEpochMilli(e).toString() } ?: "")
-            }))
+            }
+            if (m.grants.isEmpty()) out.println("no grants")
+            else out.println(table(listOf("SUBJECT", "", "OBJECT", "CAP", "MODE", "EXPIRES"), rows))
             if (!m.canEdit) out.println("\n(read-only: this node is a member; change grants on the admin)")
         }
     },
@@ -304,7 +309,10 @@ val COMMANDS: List<Command> = listOf(
     Command(listOf("audit"), "audit [--limit N] [--since EPOCH_MS] [--json]", "Recent audit log.", read = true, options = setOf("limit", "since")) { a ->
         val list = api.audit(a.opt("since")?.toLongOrNull() ?: 0, a.opt("limit")?.toIntOrNull() ?: 50)
         emit(a.json, ListSerializer(dev.connect.api.model.AuditView.serializer()), list) {
-            list.forEach { out.println("${Instant.ofEpochMilli(it.ts)}  ${it.decision.padEnd(8)} ${it.cap.padEnd(14)} ${it.type}  ${it.peer}${if (it.count > 1) " ×${it.count}" else ""}") }
+            list.forEach {
+                val times = if (it.count > 1) " ×${it.count}" else ""
+                out.println("${Instant.ofEpochMilli(it.ts)}  ${it.decision.padEnd(8)} ${it.cap.padEnd(14)} ${it.type}  ${it.peer}$times")
+            }
         }
     },
     Command(listOf("rules"), "rules [--list] [--dry-run]", "Automation rules (arrives with the rules engine).", flags = setOf("list", "dry-run")) {
@@ -349,7 +357,8 @@ private suspend fun Ctx.sendFiles(files: List<Path>, to: String, queue: Boolean,
             if (id !in ids) return@takeWhile true
             val cur = state[id] ?: return@takeWhile true
             state[id] = when (e.topic) {
-                "files.progress" -> cur.copy(bytes = d["bytes"]?.jsonPrimitive?.longOrNull ?: cur.bytes, rateBps = d["rate"]?.jsonPrimitive?.longOrNull ?: cur.rateBps,
+                "files.progress" -> cur.copy(
+                    bytes = d["bytes"]?.jsonPrimitive?.longOrNull ?: cur.bytes, rateBps = d["rate"]?.jsonPrimitive?.longOrNull ?: cur.rateBps,
                     state = if (cur.state == "QUEUED" || cur.state == "OFFERED") "ACTIVE" else cur.state)
                 "files.complete" -> cur.copy(bytes = cur.size, state = "COMPLETE")
                 "files.failed" -> cur.copy(state = "FAILED", error = d["error"]?.jsonPrimitive?.contentOrNull)
@@ -399,7 +408,8 @@ class ProgressBar(private val err: java.io.PrintStream) {
         val width = 30
         val filled = pct * width / 100
         val name = if (ts.size == 1) ts[0].name else "${ts.count { it.done }}/${ts.size} files"
-        err.print("\r[" + "#".repeat(filled) + ".".repeat(width - filled) + "] %3d%%  %s/%s  %s/s  %s   ".format(pct, human(bytes), human(total), human(rate), name.take(32)))
+        val bar = "#".repeat(filled) + ".".repeat(width - filled)
+        err.print("\r[$bar] %3d%%  %s/%s  %s/s  %s   ".format(pct, human(bytes), human(total), human(rate), name.take(32)))
         err.flush()
     }
     fun finish(ts: List<TransferDto>) { last = 0; draw(ts); err.println() }

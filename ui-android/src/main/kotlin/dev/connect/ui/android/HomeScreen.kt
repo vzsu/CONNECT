@@ -1,16 +1,16 @@
 package dev.connect.ui.android
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -91,7 +91,8 @@ fun HomeScreen(state: StateSnapshot, controller: ConnectController, platform: Pl
             }
         }
         if (paired.isNotEmpty() && battery.oemBrand != null && battery.oemStepsDone.size < battery.oemSteps.size) item("oem") {
-            Banner(Glyphs.ALERT, "${battery.oemBrand} phones stop background apps unless told not to. ${battery.oemSteps.size - battery.oemStepsDone.size} step(s) left.") {
+            val stepsLeft = battery.oemSteps.size - battery.oemStepsDone.size
+            Banner(Glyphs.ALERT, "${battery.oemBrand} phones stop background apps unless told not to. $stepsLeft step(s) left.") {
                 ActionPill("Show steps", { go(Route.Settings) }, compact = true)
             }
         }
@@ -145,11 +146,20 @@ fun TransferRow(t: TransferDto, live: Progress?, peer: String, actions: @Composa
     val failed = t.state == "FAILED"
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ConnectTokens.Space.xs)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ConnectTokens.Space.s)) {
-            DotGlyph(if (t.direction == "OUT") Glyphs.SEND else Glyphs.RECEIVE, color = if (failed) ConnectTheme.palette.accent else ConnectTheme.palette.textPrimary)
+            DotGlyph(
+                if (t.direction == "OUT") Glyphs.SEND else Glyphs.RECEIVE,
+                color = if (failed) ConnectTheme.palette.accent else ConnectTheme.palette.textPrimary,
+            )
             Body(t.name, Modifier.weight(1f))
-            Mono(if (t.done) t.state.lowercase() else listOf("${(Format.percent(bytes, t.size) * 100).toInt()}%", Format.rate(rate)).filter { it.isNotEmpty() }.joinToString(" · "))
+            Mono(
+                if (t.done) t.state.lowercase()
+                else listOf("${(Format.percent(bytes, t.size) * 100).toInt()}%", Format.rate(rate)).filter { it.isNotEmpty() }.joinToString(" · "),
+            )
         }
-        if (!t.done) ProgressPill(Format.percent(bytes, t.size), error = failed, contentDescription = "${t.name}, ${(Format.percent(bytes, t.size) * 100).toInt()} percent")
+        if (!t.done) {
+            val percent = Format.percent(bytes, t.size)
+            ProgressPill(percent, error = failed, contentDescription = "${t.name}, ${(percent * 100).toInt()} percent")
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Label("${if (t.direction == "OUT") "to" else "from"} $peer · ${Format.bytes(t.size)}", Modifier.weight(1f))
             actions()
@@ -170,7 +180,9 @@ fun chipModel(d: DeviceView) = DeviceChipModel(
     error = d.needsRepair,
     detail = when {
         d.needsRepair -> "needs re-pairing"
-        d.connected -> listOfNotNull(d.path.uppercase().takeIf { it.isNotBlank() }, Format.micros(d.rttMicros).takeIf { d.rttMicros > 0 }).joinToString(" · ").ifEmpty { null }
+        d.connected ->
+            listOfNotNull(d.path.uppercase().takeIf { it.isNotBlank() }, Format.micros(d.rttMicros).takeIf { d.rttMicros > 0 })
+                .joinToString(" · ").ifEmpty { null }
         d.discovered -> "nearby"
         else -> null
     },

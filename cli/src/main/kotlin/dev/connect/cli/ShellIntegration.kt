@@ -34,6 +34,8 @@ object ShellIntegration {
 
     fun uninstall(ctx: Ctx) {
         val dir = sendToDir()
-        Files.list(dir).use { s -> s.filter { it.fileName.toString().startsWith("CONNECT - ") }.forEach { Files.delete(it); ctx.out.println("removed ${it.fileName}") } }
+        Files.list(dir).use { s ->
+            s.filter { it.fileName.toString().startsWith("CONNECT - ") }.forEach { Files.delete(it); ctx.out.println("removed ${it.fileName}") }
+        }
     }
 }

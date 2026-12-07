@@ -1,8 +1,8 @@
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmCompilerOptions
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 
 plugins {
     alias(libs.plugins.kotlin.jvm) apply false
@@ -52,6 +52,8 @@ subprojects {
             exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
             showStandardStreams = providers.gradleProperty("connect.showTestOutput").isPresent
         }
+        // CI runs the chaos scenarios as their own job (`-Pconnect.excludeChaos` on the unit-test job).
+        if (providers.gradleProperty("connect.excludeChaos").isPresent) filter { excludeTestsMatching("*ChaosTest") }
         // `-Dconnect.x=y` on the Gradle command line reaches the test JVM (e.g. connect.chaos.longDropMs=120000).
         System.getProperties().stringPropertyNames().filter { it.startsWith("connect.") }
             .forEach { systemProperty(it, System.getProperty(it)) }
@@ -179,6 +181,66 @@ val checkMotion by tasks.registering {
     }
 }
 
+// ---------------------------------------------------------------------------
+// ktlint + detekt — 08-dev-process "ktlint and detekt configured and passing".
+// Both run as their CLIs from a dedicated configuration rather than as Gradle plugins, so neither drags its own
+// Kotlin compiler version into the build (detekt 1.23 is built against Kotlin 2.0; this build uses 2.2).
+// Rules: .editorconfig (ktlint) and config/detekt/detekt.yml. Vendored third-party code and the docs are not linted.
+// ---------------------------------------------------------------------------
+val ktlintCli: Configuration by configurations.creating
+val detektCli: Configuration by configurations.creating
+dependencies {
+    ktlintCli("com.pinterest.ktlint:ktlint-cli:1.8.0") {
+        attributes { attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.EXTERNAL)) }
+    }
+    detektCli("io.gitlab.arturbosch.detekt:detekt-cli:1.23.8")
+}
+val lintedKotlin = listOf("**/src/**/*.kt", "**/*.gradle.kts", "!**/build/**", "!third-party/**", "!CONNECT/**")
+
+val ktlintCheck by tasks.registering(JavaExec::class) {
+    group = "verification"
+    description = "Checks Kotlin style with ktlint (.editorconfig)."
+    classpath = ktlintCli
+    mainClass.set("com.pinterest.ktlint.Main")
+    jvmArgs("--add-opens=java.base/java.lang=ALL-UNNAMED")
+    args(listOf("--relative") + lintedKotlin)
+}
+tasks.register<JavaExec>("ktlintFormat") {
+    group = "formatting"
+    description = "Fixes the ktlint violations that can be fixed automatically."
+    classpath = ktlintCli
+    mainClass.set("com.pinterest.ktlint.Main")
+    jvmArgs("--add-opens=java.base/java.lang=ALL-UNNAMED")
+    args(listOf("--format", "--relative") + lintedKotlin)
+}
+val detekt by tasks.registering(JavaExec::class) {
+    group = "verification"
+    description = "Static analysis with detekt (config/detekt/detekt.yml on top of the default rules)."
+    classpath = detektCli
+    mainClass.set("io.gitlab.arturbosch.detekt.cli.Main")
+    val inputDirs = rootDir.listFiles().orEmpty()
+        .filter { it.isDirectory && it.name !in setOf("build", "third-party", "CONNECT", "gradle", "docs") && !it.name.startsWith(".") }
+        .map { it.name }
+    args(
+        "--input", inputDirs.joinToString(","),
+        "--excludes", "**/build/**",
+        "--config", "config/detekt/detekt.yml",
+        "--build-upon-default-config",
+        "--report", "html:build/reports/detekt/detekt.html",
+        "--report", "txt:build/reports/detekt/detekt.txt",
+    )
+    val baseline = file("config/detekt/baseline.xml")
+    if (baseline.exists()) args("--baseline", baseline.path)
+}
+tasks.register<JavaExec>("detektBaseline") {
+    group = "verification"
+    description = "Rewrites config/detekt/baseline.xml. Use only to drop entries that were fixed, never to absorb new findings."
+    classpath = detektCli
+    mainClass.set("io.gitlab.arturbosch.detekt.cli.Main")
+    args(detekt.get().args!!.filterNot { it.startsWith("html:") || it.startsWith("txt:") || it == "--report" || it == "--baseline" ||
+        it.endsWith("baseline.xml") } + listOf("--create-baseline", "--baseline", file("config/detekt/baseline.xml").path))
+}
+
 tasks.register("verifyArchitecture") {
     group = "verification"
     dependsOn(checkModuleBoundaries, checkDesignTokens, checkMotion, "checkWallClock", "checkAndroidApi")
@@ -301,7 +363,10 @@ val checkAndroidApi by tasks.registering {
         if (providers.gradleProperty("connect.apiCheckDeps").isPresent) {
             val skip = listOf("jmdns", "sqlite-jdbc", "sqlite-driver", "jna", "slf4j-nop", "platform-windows", "kotlin-stdlib", "annotations")
             val deps = project(":daemon").configurations.getByName("runtimeClasspath").resolve()
-                .filter { f -> f.name.endsWith(".jar") && skip.none { f.name.startsWith(it) } && androidApiJars.none { p -> f.name.startsWith(project(p).name) } }
+                .filter { f ->
+                    f.name.endsWith(".jar") && skip.none { f.name.startsWith(it) } &&
+                        androidApiJars.none { p -> f.name.startsWith(project(p).name) }
+                }
             val depProblems = sortedMapOf<String, MutableSet<String>>()
             deps.forEach { jar ->
                 java.util.zip.ZipFile(jar).use { z ->
@@ -310,7 +375,11 @@ val checkAndroidApi by tasks.registering {
                             if (owner.startsWith("java/lang/invoke/")) return@forEach
                             val api = apis[owner] ?: return@forEach
                             val since = if (name.isEmpty()) api.since else memberSince(owner, if (desc.startsWith("(")) name + desc else name) ?: 999
-                            if (since > androidMinSdk) depProblems.getOrPut(jar.name) { sortedSetOf() } += "$owner${if (name.isEmpty()) "" else ".$name"} (${if (since == 999) "absent" else "API $since"}) ← ${e.name.removeSuffix(".class")}"
+                            if (since > androidMinSdk) {
+                                val member = if (name.isEmpty()) "" else ".$name"
+                                val level = if (since == 999) "absent" else "API $since"
+                                depProblems.getOrPut(jar.name) { sortedSetOf() } += "$owner$member ($level) ← ${e.name.removeSuffix(".class")}"
+                            }
                         }
                     }
                 }
@@ -329,12 +398,19 @@ val checkWallClock by tasks.registering {
     group = "verification"
     description = "Forbids direct wall-clock reads in core, plugins and the daemon."
     val roots = listOf("core/src/main", "plugins", "daemon/src/main").map { file(it) }
-    inputs.files(roots.map { fileTree(it) { include("**/*.kt") } })
+    // Sources only: `plugins/` also holds each plugin's build/ outputs, which other tasks write.
+    inputs.files(roots.map { fileTree(it) { include("**/*.kt"); exclude("**/build/**") } })
     doLast {
         val bad = roots.flatMap { r -> r.walkTopDown().filter { it.isFile && it.extension == "kt" && "/src/main/" in it.invariantSeparatorsPath } }
             .filter { it.name != "WallClock.kt" }
-            .flatMap { f -> f.readLines().mapIndexedNotNull { i, l -> if (Regex("""System(\.|::)currentTimeMillis""").containsMatchIn(l)) "${f.relativeTo(rootDir)}:${i + 1}" else null } }
-        if (bad.isNotEmpty()) throw GradleException("Read the wall clock through WallClock.nowMs() (or use System.nanoTime() for intervals):\n" + bad.joinToString("\n"))
+            .flatMap { f ->
+                f.readLines().mapIndexedNotNull { i, l ->
+                    if (Regex("""System(\.|::)currentTimeMillis""").containsMatchIn(l)) "${f.relativeTo(rootDir)}:${i + 1}" else null
+                }
+            }
+        if (bad.isNotEmpty()) {
+            throw GradleException("Read the wall clock through WallClock.nowMs() (or use System.nanoTime() for intervals):\n" + bad.joinToString("\n"))
+        }
         logger.lifecycle("checkWallClock: OK")
     }
 }

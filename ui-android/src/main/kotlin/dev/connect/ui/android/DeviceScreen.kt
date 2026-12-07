@@ -47,7 +47,10 @@ fun DeviceScreen(id: String, state: StateSnapshot, controller: ConnectController
         }
         val model = chipModel(d)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ConnectTokens.Space.m)) {
-            DotGlyph(Glyphs.forPlatform(d.platform), dotSize = ConnectTokens.Size.glyphDotLarge, color = if (d.connected) ConnectTheme.palette.textPrimary else ConnectTheme.palette.textSecondary)
+            DotGlyph(
+                Glyphs.forPlatform(d.platform), dotSize = ConnectTokens.Size.glyphDotLarge,
+                color = if (d.connected) ConnectTheme.palette.textPrimary else ConnectTheme.palette.textSecondary,
+            )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(ConnectTokens.Space.xs)) {
                 Title(d.name)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ConnectTokens.Space.s)) {
@@ -73,7 +76,9 @@ fun DeviceScreen(id: String, state: StateSnapshot, controller: ConnectController
                     if ("latency:${d.id}" in busy) "Measuring…" else "Latency",
                     { controller.measureLatency(d.id) }, glyph = Glyphs.WIFI, enabled = d.connected && "latency:${d.id}" !in busy,
                 )
-                if (!d.connected && d.address != null) ActionPill("Reconnect", { controller.act("connect:${d.id}", "Couldn't connect") { connect(d.address!!) } }, glyph = Glyphs.LINK)
+                if (!d.connected && d.address != null) {
+                    ActionPill("Reconnect", { controller.act("connect:${d.id}", "Couldn't connect") { connect(d.address!!) } }, glyph = Glyphs.LINK)
+                }
             }
         }
 

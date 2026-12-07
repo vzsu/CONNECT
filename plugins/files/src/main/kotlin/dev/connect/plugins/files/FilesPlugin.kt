@@ -1,13 +1,12 @@
 package dev.connect.plugins.files
 
-import dev.connect.core.time.WallClock
 import dev.connect.core.envelope.Envelope
+import dev.connect.core.envelope.Hex
 import dev.connect.core.envelope.NodeId
 import dev.connect.core.envelope.PluginDecl
 import dev.connect.core.envelope.StreamClass
 import dev.connect.core.envelope.Ulid
 import dev.connect.core.envelope.Wire
-import dev.connect.core.envelope.Hex
 import dev.connect.core.plugin.CapabilityDenied
 import dev.connect.core.plugin.DownReason
 import dev.connect.core.plugin.PeerHandle
@@ -15,6 +14,8 @@ import dev.connect.core.plugin.Plugin
 import dev.connect.core.plugin.PluginContext
 import dev.connect.core.session.crypto.Blake3Stream
 import dev.connect.core.storage.Db
+import dev.connect.core.time.WallClock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,16 +26,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.contentOrNull
 import java.nio.file.Path
 import java.util.BitSet
 import java.util.concurrent.ConcurrentHashMap
@@ -99,7 +99,11 @@ class FilesPlugin(
         @Volatile var roundBytes = 0L
         @Volatile var awaitingDone = false
         val lock = Mutex()
-        fun bytesHeld(): Long { var b = 0L; var i = received.nextSetBit(0); while (i >= 0) { b += offer.chunkLength(i); i = received.nextSetBit(i + 1) }; return b }
+        fun bytesHeld(): Long {
+            var b = 0L; var i = received.nextSetBit(0)
+            while (i >= 0) { b += offer.chunkLength(i); i = received.nextSetBit(i + 1) }
+            return b
+        }
         /**
          * What the progress bar shows while bytes flow: verified chunks plus what has arrived of the chunk in flight.
          * Chunks average 1 MB — at 1 Mbit/s that is 8 s per chunk, and counting only verified chunks froze the bar.
@@ -119,7 +123,8 @@ class FilesPlugin(
         db.migrate(ID, MIGRATIONS)
         autoAccept = ctx.config.bool("auto_accept", true)
         dest = destinationOverride?.invoke() ?: DirectoryDestination(
-            ctx.config.stringOrNull("destination")?.takeIf { it.isNotBlank() }?.let { java.nio.file.Paths.get(it.replaceFirst("~", System.getProperty("user.home"))) }
+            ctx.config.stringOrNull("destination")?.takeIf { it.isNotBlank() }
+                ?.let { java.nio.file.Paths.get(it.replaceFirst("~", System.getProperty("user.home"))) }
                 ?: java.nio.file.Paths.get(System.getProperty("user.home"), "Downloads", "CONNECT"),
         )
         // Anything in flight when we died is now waiting for its peer; nothing is lost.
@@ -219,7 +224,10 @@ class FilesPlugin(
 
     suspend fun pause(id: String) {
         outgoing[id]?.let { o -> o.userPaused = true; setOutState(o, TransferState.PAUSED); o.reply.trySend(Pause(id)); sendTo(o.peer, PAUSE, Pause(id)) }
-        incoming[id]?.let { i -> i.lock.withLock { closePart(i, true); i.state = TransferState.PAUSED; saveManifest(i) }; sendTo(i.peer, PAUSE, Pause(id)); emitState(viewOf(i)) }
+        incoming[id]?.let { i ->
+            i.lock.withLock { closePart(i, true); i.state = TransferState.PAUSED; saveManifest(i) }
+            sendTo(i.peer, PAUSE, Pause(id)); emitState(viewOf(i))
+        }
     }
 
     /** Resume a paused transfer, or retry a FAILED one (disk was full, folder re-picked) from what the receiver holds. */
@@ -311,7 +319,10 @@ class FilesPlugin(
                         if (v.ok) {
                             o.bytes = offer.size
                             setOutState(o, TransferState.COMPLETE)
-                            ctx.events.emit("files.complete", buildJsonObject { put("transferId", id); put("peer", peer); put("name", offer.name); put("direction", "out") })
+                            ctx.events.emit(
+                                "files.complete",
+                                buildJsonObject { put("transferId", id); put("peer", peer); put("name", offer.name); put("direction", "out") },
+                            )
                             return
                         }
                         if (++rounds > 3) { failOut(o, v.reason ?: "verification failed"); return }
@@ -337,7 +348,11 @@ class FilesPlugin(
                 o.reply.tryReceive().getOrNull()?.let { if (it is Cancel || it is Pause) return false }
                 val n = minOf(pieceFor(peer), len - done) // per piece: the paced rate can drop 10x within a tick
                 var got = 0
-                while (got < n) { val r = reader.read(start + done + got, buf, got, n - got); if (r < 0) throw java.io.IOException("source truncated"); got += r }
+                while (got < n) {
+                    val r = reader.read(start + done + got, buf, got, n - got)
+                    if (r < 0) throw java.io.IOException("source truncated")
+                    got += r
+                }
                 val hdr = Wire.encodeBody(ChunkHeader.serializer(), ChunkHeader(offer.transferId, i, start + done, n))
                 val payload = ByteArray(2 + hdr.size + n)
                 payload[0] = (hdr.size ushr 8).toByte(); payload[1] = hdr.size.toByte()
@@ -577,8 +592,11 @@ class FilesPlugin(
                 var last = inc.roundBytes; var idleSince = System.nanoTime()
                 while (inc.roundBytes < d.sent && inc.state == TransferState.ACTIVE) {
                     delay(10)
-                    if (inc.roundBytes != last) { last = inc.roundBytes; idleSince = System.nanoTime() }
-                    else if (System.nanoTime() - idleSince > DONE_GRACE_NS) break
+                    if (inc.roundBytes != last) {
+                        last = inc.roundBytes; idleSince = System.nanoTime()
+                    } else if (System.nanoTime() - idleSince > DONE_GRACE_NS) {
+                        break
+                    }
                 }
                 if (inc.state == TransferState.ACTIVE) finishRound(inc, peer)
             } finally {
@@ -637,7 +655,10 @@ class FilesPlugin(
             setOutState(o, if (c.failed) TransferState.FAILED else TransferState.CANCELLED, c.reason)
         }
         (incoming[c.transferId] ?: loadIncoming(c.transferId))?.takeIf { it.peer == peer && !it.state.terminal }?.let { i ->
-            i.lock.withLock { closePart(i, false); i.partRef?.let { dest.deletePart(it) }; i.state = TransferState.CANCELLED; i.error = c.reason; saveManifest(i) }
+            i.lock.withLock {
+                closePart(i, false); i.partRef?.let { dest.deletePart(it) }
+                i.state = TransferState.CANCELLED; i.error = c.reason; saveManifest(i)
+            }
             emitState(viewOf(i))
         }
     }
@@ -659,7 +680,9 @@ class FilesPlugin(
     // ------------------------------------------------------------------ persistence
 
     private fun insertManifest(inc: Incoming) {
-        db.exec("INSERT OR REPLACE INTO incoming(transfer_id, peer, offer, part_ref, received, started_at, last_activity_at, state, final_ref, error) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        db.exec(
+            "INSERT OR REPLACE INTO incoming(transfer_id, peer, offer, part_ref, received, started_at, last_activity_at, state, final_ref, error) " +
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
             inc.id, inc.peer, Wire.encodeBody(FileOffer.serializer(), inc.offer), inc.partRef, inc.received.toByteArray(),
             WallClock.nowMs(), WallClock.nowMs(), inc.state.name, inc.finalRef, inc.error)
     }
