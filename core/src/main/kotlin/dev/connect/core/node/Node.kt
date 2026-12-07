@@ -57,6 +57,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -122,6 +123,18 @@ class Node(
 ) {
     val selfId: NodeId = keys.identity.nodeId
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * REALTIME + CONTROL are consumed on their own max-priority thread, not the shared Default pool. Measured on a
+     * 4-core Ryzen 3 7320U (Windows 11): with both chaos nodes hashing, encrypting and writing on Default, the
+     * priority-lane consumer waited for a pool thread and realtime ticks reached the plugin 55–80 ms late on a 5 ms
+     * link (the grant-cache hit itself "took" 2–4 ms: the thread was not running). quic-streams-qos.md: realtime
+     * never waits behind bulk — on the receive side that includes CPU, not only the queue.
+     */
+    private val priorityExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "connect-priority-$displayName").apply { isDaemon = true; priority = Thread.MAX_PRIORITY }
+    }
+    private val priorityDispatcher = priorityExecutor.asCoroutineDispatcher()
     val db = Db(dbFactory.open("core")).also { it.migrate("core", CoreSchema.migrations) }
     val peers = PeerRegistry(db)
     val grants = GrantStore(db)
@@ -172,9 +185,11 @@ class Node(
 
     /** Startup sequence (overview.md): reaches READY even with zero network. Offline is normal, not an error. */
     suspend fun start() {
+        // Before any timed wait: on Windows the default timer tick (15.6 ms) would swamp the realtime budget.
+        log.info("timer resolution: ${dev.connect.core.time.TimerResolution.request()}")
         host.startAll()
         (transport as? ConnectingTransport)?.let { t -> t.setHooks(hooks); t.start() }
-        scope.launch { transport.incoming.collect { (peer, env) -> onIncoming(peer, env) } }
+        scope.launch(priorityDispatcher) { transport.incoming.collect { (peer, env) -> onIncoming(peer, env) } }
         // Bulk on its own consumer, on the IO pool: chunk writes and fsync must never hold up a cursor event.
         scope.launch(Dispatchers.IO) { transport.incomingBulk.collect { (peer, env) -> onIncoming(peer, env) } }
         scope.launch {
@@ -219,6 +234,7 @@ class Node(
         (transport as? ConnectingTransport)?.stop()
         audit.flushAggregates()
         scope.cancel()
+        priorityExecutor.shutdown()
     }
 
     /** Called by the platform on Wi-Fi change / wake: re-announce, re-sync clocks, redial now. */
@@ -246,8 +262,24 @@ class Node(
     fun peerHello(id: NodeId) = sessions[id]?.hello
     fun discovered(): Map<NodeId, DiscoveredPeer> = discovery.peers.value
 
-    private fun grantedCaps(subject: NodeId, obj: NodeId): Set<String> =
-        Capability.grantable.map { it.wire }.filter { checker.check(subject, obj, it) !is dev.connect.core.session.caps.Decision.Deny }.toSet()
+    private class CapsSnapshot(val grantsGen: Long, val checkerGen: Long, val atNanos: Long, val caps: Set<String>)
+    private val capsCache = ConcurrentHashMap<Pair<NodeId, NodeId>, CapsSnapshot>()
+
+    /**
+     * The cap sets on a [PeerHandle] are informational (plugins read them to decide what to offer); enforcement is
+     * checker.check on every message in PluginHost. Building them is one check per grantable cap, and a handle is
+     * built for every dispatched message — ~30 checks per cursor event. Measured on a 4-core Ryzen 3 7320U: 24–176 ms
+     * per handle with both chaos nodes busy, which made realtime ticks arrive 80 ms late. So cache them until any
+     * grant write or checker invalidation, and for at most 1 s (expiry between sweeps).
+     */
+    private fun grantedCaps(subject: NodeId, obj: NodeId): Set<String> {
+        val key = subject to obj
+        val gGen = grants.writeGeneration; val cGen = checker.generation; val now = System.nanoTime()
+        capsCache[key]?.let { c -> if (c.grantsGen == gGen && c.checkerGen == cGen && now - c.atNanos < CAPS_CACHE_NANOS) return c.caps }
+        val caps = Capability.grantable.map { it.wire }.filter { checker.check(subject, obj, it) !is dev.connect.core.session.caps.Decision.Deny }.toSet()
+        capsCache[key] = CapsSnapshot(gGen, cGen, now, caps)
+        return caps
+    }
 
     private suspend fun onLinkUp(peer: NodeId) {
         filter.resetPeer(peer)
@@ -341,12 +373,12 @@ class Node(
             "session.hello" -> runCatching { Wire.read<Hello>(env.payload) }.getOrNull()?.let { onHello(peer, it) }
             "session.bye" -> log.info("peer $peer closed gracefully")
             "clock.probe" -> {
-                val t2 = clock.nowMicros()
+                val t2 = receivedAtMicros(env)
                 val probe = Wire.read<ClockProbe>(env.payload)
                 sendCore(peer, "clock.reply", Wire.body(clock.reply(probe, t2)), corr = env.id)
             }
             "clock.reply" -> {
-                val t4 = clock.nowMicros()
+                val t4 = receivedAtMicros(env)
                 val lowConf = transport.pacer(peer)?.let { (transport.stats().peers[peer]?.bulkBytesSent ?: 0) > 0 && isBulkActive(peer) } ?: false
                 clock.addSample(peer, Wire.read<ClockReply>(env.payload), t4, lowConf)
             }
@@ -364,6 +396,13 @@ class Node(
                 host.dispatch(peer, env)
             }
         }
+    }
+
+    /** When [env] arrived at the transport, in [clock]'s frame (clock-sync.md: t2/t4 "on receive"), else now. */
+    private fun receivedAtMicros(env: Envelope): Long {
+        val now = clock.nowMicros()
+        val arrived = transport.arrivalNanos(env.id) ?: return now
+        return now - ((System.nanoTime() - arrived) / 1000).coerceAtLeast(0)
     }
 
     private fun isBulkActive(peer: NodeId) = (transport.pacer(peer)?.rateBps ?: 0) > 0 &&
@@ -763,5 +802,6 @@ class Node(
         const val PROMPT_TIMEOUT_MS = 60_000L
         const val RESPONDER_DIAL_DELAY_MS = 1_500L
         const val GRANT_SYNC_WAIT_MS = 3_000L
+        private const val CAPS_CACHE_NANOS = 1_000_000_000L
     }
 }

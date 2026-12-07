@@ -75,6 +75,9 @@ class LoopbackNetwork(private val seed: Long = 42) {
     private val links = ConcurrentHashMap<Pair<NodeId, NodeId>, SimLink>()
     internal val random = Random(seed)
 
+    // The simulated link's latency is made of timed waits; a 15.6 ms OS tick would replace every profile with its own.
+    init { dev.connect.core.time.TimerResolution.request() }
+
     fun join(id: NodeId): LoopbackTransport = LoopbackTransport(id, this).also { nodes[id] = it }
 
     fun connect(a: NodeId, b: NodeId, ab: LinkProfile = LinkProfile(), ba: LinkProfile = ab) {
@@ -214,6 +217,7 @@ class LoopbackTransport internal constructor(
     private val lanes = InboundLanes(bulkCapacity = kotlinx.coroutines.channels.Channel.UNLIMITED)
     override val incoming: Flow<Pair<NodeId, Envelope>> = lanes.priorityFlow
     override val incomingBulk: Flow<Pair<NodeId, Envelope>> = lanes.bulkFlow
+    override fun arrivalNanos(envId: String): Long? = lanes.takeArrivalNanos(envId)
     private val _links = MutableStateFlow<Set<NodeId>>(emptySet())
     override val links: StateFlow<Set<NodeId>> = _links
 

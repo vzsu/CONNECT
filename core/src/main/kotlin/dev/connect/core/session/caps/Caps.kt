@@ -125,6 +125,9 @@ class GrantStore(private val db: Db) {
     private val lock = Any()
     @Volatile private var generation = 0L
 
+    /** Bumped by every write; lets callers cache what they derive from grants. */
+    val writeGeneration: Long get() = generation
+
     private inline fun <T> write(block: () -> T): T {
         val r = block()
         synchronized(lock) { generation++; cache.clear() }

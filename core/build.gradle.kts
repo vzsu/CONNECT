@@ -17,9 +17,13 @@ dependencies {
     // Shared test helpers (temp dirs, SQLite factory, test nodes) for core and plugin tests.
     testFixturesApi(libs.sqldelight.jvm.driver)
     testFixturesApi(libs.coroutines.core)
+    // On Windows, tests must run with the same 1 ms timers the daemon asks for (core/time/TimerResolution.kt);
+    // found at runtime through ServiceLoader, never compiled against. A no-op on Linux CI.
+    testFixturesRuntimeOnly(project(":platform-windows"))
 
     testImplementation(kotlin("test"))
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.sqldelight.jvm.driver)
+    testRuntimeOnly(project(":platform-windows"))
 }

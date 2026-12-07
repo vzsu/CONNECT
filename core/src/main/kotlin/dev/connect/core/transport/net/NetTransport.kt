@@ -115,6 +115,7 @@ class NetTransport(
     private val lanes = InboundLanes()
     override val incoming: Flow<Pair<NodeId, Envelope>> = lanes.priorityFlow
     override val incomingBulk: Flow<Pair<NodeId, Envelope>> = lanes.bulkFlow
+    override fun arrivalNanos(envId: String): Long? = lanes.takeArrivalNanos(envId)
 
     override val listenPort: Int get() = server?.localPort ?: 0
     val udpPort: Int get() = udp?.localPort ?: 0
@@ -124,6 +125,7 @@ class NetTransport(
     // ------------------------------------------------------------------ lifecycle
 
     override suspend fun start() = withContext(Dispatchers.IO) {
+        dev.connect.core.time.TimerResolution.request() // pacer ticks and realtime timers (see TimerResolution)
         var lastError: Exception? = null
         for (i in 0 until portAttempts) {
             val port = if (preferredPort == 0) 0 else preferredPort + i

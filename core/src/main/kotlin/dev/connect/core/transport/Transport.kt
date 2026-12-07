@@ -26,6 +26,9 @@ interface Transport {
      */
     val incomingBulk: Flow<Pair<NodeId, Envelope>> get() = kotlinx.coroutines.flow.emptyFlow()
 
+    /** System.nanoTime() at which clock-sync message [envId] arrived (clock-sync.md: stamp on receive), if known. */
+    fun arrivalNanos(envId: String): Long? = null
+
     /** Peers with an authenticated link right now. */
     val links: StateFlow<Set<NodeId>>
 

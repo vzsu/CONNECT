@@ -46,7 +46,10 @@ class GrantChecker(
         }
     }
 
-    fun invalidateCache() = verified.clear()
+    @Volatile var generation = 0L
+        private set
+
+    fun invalidateCache() { verified.clear(); generation++ }
 }
 
 @Serializable
