@@ -147,9 +147,14 @@ val checkMotion by tasks.registering {
     description = "Exactly three spring specs exist; tween appears only in the reduced-motion fallback."
     doLast {
         val src = rootDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" && "/build/" !in it.path && "/CONNECT/" !in it.path }
+            .filter { f ->
+                // Relative paths: the checkout itself may live in a directory called CONNECT; only the docs folder
+                // (CONNECT/ inside the repo) and build outputs are skipped.
+                val rel = f.relativeTo(rootDir).invariantSeparatorsPath
+                f.isFile && f.extension == "kt" && !rel.startsWith("CONNECT/") && "/build/" !in "/$rel"
+            }
             .toList()
-        val springs = src.flatMap { f -> Regex("""\bspring\s*<?[\w<>]*>?\s*\(""").findAll(f.readText()).map { f.relativeTo(rootDir).path }.toList() }
+        val springs = src.flatMap { f -> Regex("""\bspring\s*(<[^>(]*>)?\s*\(""").findAll(f.readText()).map { f.relativeTo(rootDir).path }.toList() }
         val tweens = src.flatMap { f -> Regex("""\btween\s*\(""").findAll(f.readText()).map { f.relativeTo(rootDir).path }.toList() }
         val motionFile = "ui-tokens/src/commonMain/kotlin/dev/connect/ui/tokens/Motion.kt"
         if (springs.size != 3 || springs.any { it != motionFile }) {
