@@ -241,3 +241,6 @@ data class SettingsUpdate(
     val destination: String? = null,
     val mdns: Boolean? = null,
 )
+
+/** Fraction done, 0..1, for progress UI. */
+val TransferDto.fraction: Float get() = if (size > 0) (bytes.toDouble() / size).toFloat().coerceIn(0f, 1f) else 0f

@@ -40,6 +40,7 @@ import dev.connect.ui.tokens.Glyphs
 import dev.connect.ui.tokens.IslandCapsule
 import dev.connect.ui.tokens.IslandState
 import dev.connect.ui.tokens.ProgressPill
+import dev.connect.ui.tokens.TransferCrumb
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -130,11 +131,11 @@ internal fun IdleRow(fleet: Fleet, onExpand: () -> Unit, onCollapse: () -> Unit)
 
 @Composable
 internal fun ActiveRow(fleet: Fleet, onExpand: () -> Unit) {
-    val t = fleet.transfers.firstOrNull { it.state in BUSY } ?: return
-    Column(
-        Modifier.fillMaxSize().clickable(role = Role.Button, onClickLabel = "Expand", onClick = onExpand).padding(ConnectTokens.Space.m),
-        verticalArrangement = Arrangement.spacedBy(ConnectTokens.Space.s),
-    ) { TransferLine(t, fleet.devices) }
+    val busy = fleet.transfers.filter { it.state in BUSY }
+    val t = busy.firstOrNull() ?: return
+    Box(Modifier.fillMaxSize().clickable(role = Role.Button, onClickLabel = "Expand", onClick = onExpand).padding(ConnectTokens.Space.m)) {
+        TransferCrumb(t.crumb(fleet.devices, busy.size - 1))
+    }
 }
 
 @Composable

@@ -117,6 +117,21 @@ class ConnectController(private val home: () -> Path, private val scope: Corouti
         _progress.value = _progress.value + (id to Progress(long("bytes"), long("total"), long("rate")))
     }
 
+    /**
+     * A Controls session (app-shell.md): the input pipe to [deviceId], open while [block] runs. Failures become a
+     * one-line message; the daemon releases anything left held down when the pipe closes.
+     */
+    suspend fun input(deviceId: String, block: suspend dev.connect.api.client.InputPipe.() -> Unit) {
+        val c = client ?: run { _messages.tryEmit("CONNECT isn't running"); return }
+        try {
+            c.input(deviceId, block)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _messages.tryEmit("Control session ended: ${e.message ?: e::class.simpleName}")
+        }
+    }
+
     /** Run an API call; failures become a one-line message, success triggers a refresh. */
     fun act(key: String, label: String, block: suspend ConnectClient.() -> Unit) {
         val c = client ?: run { _messages.tryEmit("CONNECT isn't running"); return }

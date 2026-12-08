@@ -547,10 +547,12 @@ fun IslandCapsule(
     dots: List<DotState>,
     modifier: Modifier = Modifier,
     onStubClick: () -> Unit = {},
+    maxWidth: Dp = Dp.Infinity,
     content: @Composable BoxScope.(IslandState) -> Unit,
 ) {
     val palette = ConnectTheme.palette
-    val width by animateDpAsState(state.width, motionSpecOf(MotionRole.EMPHASIS), label = "islandWidth")
+    // app-shell.md: on a phone the capsule is min(islandWidth, screen − 2 × Space.m).
+    val width by animateDpAsState(minOf(state.width, maxWidth), motionSpecOf(MotionRole.EMPHASIS), label = "islandWidth")
     val height by animateDpAsState(state.height, motionSpecOf(MotionRole.EMPHASIS), label = "islandHeight")
     val corner by animateDpAsState(
         if (state.pill) state.height / 2 else ConnectTokens.Radius.card,

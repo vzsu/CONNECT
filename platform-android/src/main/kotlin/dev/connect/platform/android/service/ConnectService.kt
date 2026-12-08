@@ -27,6 +27,7 @@ import dev.connect.platform.android.storage.DestinationStore
 import dev.connect.plugins.files.FilesPlugin
 import dev.connect.plugins.files.TransferState
 import dev.connect.plugins.fleet.FleetPlugin
+import dev.connect.plugins.input.InputPlugin
 import dev.connect.plugins.ping.PingPlugin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -139,6 +140,8 @@ class ConnectService : LifecycleService() {
                                     ),
                                     PingPlugin(),
                                     FleetPlugin(probe),
+                                    // Source side only for now: driving this phone needs Shizuku (apps-matrix.md).
+                                    InputPlugin(injector = null),
                                 )
                             },
                             discovery = { NsdDiscovery(this@ConnectService, it) },

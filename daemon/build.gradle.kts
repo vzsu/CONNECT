@@ -13,6 +13,7 @@ dependencies {
     api(project(":plugins:files"))
     api(project(":plugins:ping"))
     api(project(":plugins:fleet"))
+    api(project(":plugins:input"))
 
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)

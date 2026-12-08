@@ -276,7 +276,10 @@ val installDesktop by tasks.registering(Sync::class) {
 // using the SDK's own api-versions.xml.
 // ---------------------------------------------------------------------------
 val androidMinSdk = 26
-val androidApiJars = listOf(":third-party:noise-kotlin", ":core", ":api-model", ":api-client", ":plugins:files", ":plugins:ping", ":plugins:fleet", ":daemon")
+val androidApiJars = listOf(
+    ":third-party:noise-kotlin", ":core", ":api-model", ":api-client",
+    ":plugins:files", ":plugins:ping", ":plugins:fleet", ":plugins:input", ":daemon",
+)
 
 val checkAndroidApi by tasks.registering {
     group = "verification"

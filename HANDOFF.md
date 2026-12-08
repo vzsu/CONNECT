@@ -169,6 +169,16 @@ utilisation 69–84 %, p95 queue 2.5–66 ms, all within thresholds.
     relayout, and the mixed-DPI / multi-monitor / z-order tests (one 1536×864 screen only). Run
     `./gradlew :ui-desktop:createDistributable`, then `ui-desktop/build/compose/binaries/main/app/ui-desktop/ui-desktop.exe`
     (`CONNECT_HOME` picks the daemon).
+16. **App shell, Controls (mouse/keyboard to a PC), Files and Apps pulled forward** on the owner's request
+    (2026-12-08). Spec first: `CONNECT/07-design-system/app-shell.md` and `CONNECT/04-features/apps-matrix.md`.
+    The owner chose the lowest-memory PC UI, so it stays Compose, borderless. Android input injection: Shizuku first,
+    then Accessibility as the fallback. Gamepads come later. Built: the dock on phones and the sidebar on tablets,
+    the Transfer Island on every device (`FROM › TO` breadcrumb), Files as a gallery of the transfer history with
+    on-device thumbnails, and Controls → PC → Mouse/Keys over the new `plugins/input`: moves on REALTIME latest-wins
+    with a per-peer seq, keys/clicks/text on CONTROL, held keys released when the pipe closes. Target side is
+    `WindowsInputInjector` (SendInput); the pipe is `/v1/input/stream`. Verified on hardware: a swipe on the Redmi's
+    trackpad moved the PC cursor 400,400 → 818,609 and back, 103 applied, 0 dropped. Not done: phone as a target
+    (Shizuku), screen mirror (Phase 5), the PC's borderless main window with sidebar and Admin, gamepads.
 
 ## Hardware exit criteria — needs a real Windows PC + Android phone on one Wi-Fi
 

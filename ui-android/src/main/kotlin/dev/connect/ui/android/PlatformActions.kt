@@ -28,6 +28,12 @@ interface PlatformActions {
     fun setStartOnBoot(on: Boolean)
     /** Re-read battery and destination state (call on resume — the user may have changed settings). */
     fun refresh()
+
+    /** Files (app-shell.md): a square thumbnail of a transfer's [location], or null. Called off the UI thread. */
+    suspend fun thumbnail(location: String, px: Int): androidx.compose.ui.graphics.ImageBitmap? = null
+
+    /** Open a received or sent file in the app the system picks. */
+    fun open(location: String) {}
 }
 
 enum class ServiceStatus { STOPPED, STARTING, RUNNING, PAUSED, FAILED }

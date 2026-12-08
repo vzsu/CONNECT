@@ -93,6 +93,9 @@ object ConnectTokens {
         val islandActiveHeight = 88.dp
         val islandExpandedHeight = 320.dp
         val contentMax = 640.dp
+        // app-shell.md: under compactMax the dock (bottom bar); at or over it, the sidebar.
+        val compactMax = 600.dp
+        val sidebar = 168.dp         // 21 × 8 px: fits the longest label ("Controls") at body size
     }
 }
 

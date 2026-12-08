@@ -63,7 +63,13 @@ class DaemonApiTest {
         running.forEach { runCatching { it.stop() } }
     }
 
-    private fun daemon(name: String, platform: Platform = Platform.WINDOWS, apiPort: Int = 0, recv: Path? = null): Daemon {
+    private fun daemon(
+        name: String,
+        platform: Platform = Platform.WINDOWS,
+        apiPort: Int = 0,
+        recv: Path? = null,
+        injector: dev.connect.core.input.InputInjector? = null,
+    ): Daemon {
         val home = tempDir("home-$name")
         if (recv != null) {
             Files.writeString(home.resolve("config.toml"), """
@@ -79,7 +85,12 @@ class DaemonApiTest {
         val d = Daemon(DaemonOptions(
             home = home, platform = platform, secretStore = InMemorySecretStore(), dbFactory = sqliteIn(home),
             appVersion = "test", log = ConsoleLogger.named(name), displayNameDefault = name,
-            plugins = { listOf(FilesPlugin(), PingPlugin(), FleetPlugin(StaticFleetProbe(FleetState(batteryPct = 80, appVersion = "test")))) },
+            plugins = {
+                listOf(
+                    FilesPlugin(), PingPlugin(), FleetPlugin(StaticFleetProbe(FleetState(batteryPct = 80, appVersion = "test"))),
+                    dev.connect.plugins.input.InputPlugin(injector),
+                )
+            },
             apiPort = apiPort, listenPort = 0,
         ))
         running += d
@@ -116,6 +127,49 @@ class DaemonApiTest {
         if (lan != null) {
             assertFailsWith<ConnectException> { Socket().use { it.connect(InetSocketAddress(lan, port), 5000) } }
         }
+    }
+
+    /** Records what a remote device made this one do. */
+    private class RecordingInjector : dev.connect.core.input.InputInjector {
+        val log: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        override fun move(dx: Float, dy: Float) { log += "move $dx $dy" }
+        override fun button(button: Int, down: Boolean) { log += "button $button $down" }
+        override fun scroll(dx: Float, dy: Float) { log += "scroll $dx $dy" }
+        override fun key(code: Int, down: Boolean) { log += "key $code $down" }
+        override fun text(s: String) { log += "text $s" }
+    }
+
+    private suspend fun pairPcAndPhone(pc: Daemon, phone: Daemon) = kotlinx.coroutines.coroutineScope {
+        val pcApi = client(pc); val phoneApi = client(phone)
+        val outgoing = pcApi.pair("127.0.0.1:${phone.transport.listenPort}")
+        eventually(what = "phone sees the request") { phoneApi.pairings().isNotEmpty() }
+        val a = async(Dispatchers.IO) { pcApi.confirm("phone", sas = outgoing.sas) }
+        val b = async(Dispatchers.IO) { phoneApi.confirm("pc", sas = outgoing.sas) }
+        assertTrue(a.await().ok && b.await().ok)
+        eventually(15_000, "connected both ways") {
+            pcApi.devices().any { it.name == "phone" && it.connected } && phoneApi.devices().any { it.name == "pc" && it.connected }
+        }
+    }
+
+    @Test
+    fun `a phone drives the PC through the input pipe, and a dropped pipe releases held keys`() = runBlocking {
+        val inj = RecordingInjector()
+        val pc = daemon("pc", Platform.WINDOWS, injector = inj)
+        val phone = daemon("phone", Platform.ANDROID)
+        pc.start(); phone.start()
+        pairPcAndPhone(pc, phone)
+        client(phone).input("pc") {
+            move(3f, -2f)
+            scroll(0f, 1f)
+            button(0, true); button(0, false)
+            key(0xE0, true) // Ctrl held when the pipe closes
+            text("hi there")
+        }
+        eventually(10_000, "PC applied every event") {
+            inj.log.containsAll(listOf("move 3.0 -2.0", "scroll 0.0 1.0", "button 0 true", "button 0 false", "key 224 true", "text hi there", "key 224 false"))
+        }
+        // Order on the reliable stream is preserved: the release comes after the press.
+        assertTrue(inj.log.indexOf("key 224 false") > inj.log.indexOf("key 224 true"))
     }
 
     @Test

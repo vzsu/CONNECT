@@ -204,6 +204,21 @@ class ConnectClient(val port: Int, private val token: String, private val host: 
     // ------------------------------------------------------------------------------------------ events
 
     /**
+     * Opens the input pipe to device [to] (`/v1/input/stream`) and runs [block] with it; the pipe closes when [block]
+     * returns, and the daemon then releases anything still held down on the target.
+     */
+    suspend fun input(to: String, block: suspend InputPipe.() -> Unit) {
+        val q = java.net.URLEncoder.encode(to, "UTF-8")
+        try {
+            http.webSocket(urlString = "ws://$host:$port/v1/input/stream?to=$q", request = { header("Authorization", "Bearer $token") }) {
+                InputPipe { line -> send(Frame.Text(line)) }.block()
+            }
+        } catch (e: ConnectException) {
+            throw DaemonUnreachable("daemon not running on port $port", e)
+        }
+    }
+
+    /**
      * The event stream, filtered server-side by [topics] (comma-separated globs). Snapshot first with [state], then
      * follow this — never poll. Completes when the daemon closes the stream; throws [SlowConsumer] if it dropped us.
      */
@@ -224,4 +239,13 @@ class ConnectClient(val port: Int, private val token: String, private val host: 
             throw DaemonUnreachable("daemon not running on port $port", e)
         }
     }
+}
+
+/** One input session's sender. Each call is one text frame; moves should already be coalesced per frame. */
+class InputPipe internal constructor(private val sendLine: suspend (String) -> Unit) {
+    suspend fun move(dx: Float, dy: Float) = sendLine("m $dx $dy")
+    suspend fun scroll(dx: Float, dy: Float) = sendLine("s $dx $dy")
+    suspend fun button(button: Int, down: Boolean) = sendLine("b $button ${if (down) 1 else 0}")
+    suspend fun key(hidCode: Int, down: Boolean) = sendLine("k $hidCode ${if (down) 1 else 0}")
+    suspend fun text(text: String) { if (text.isNotEmpty()) sendLine("t $text") }
 }

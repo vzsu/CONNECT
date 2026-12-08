@@ -13,7 +13,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -40,9 +43,13 @@ import dev.connect.api.model.StateSnapshot
 import dev.connect.ui.tokens.ActionPill
 import dev.connect.ui.tokens.ConnectTheme
 import dev.connect.ui.tokens.ConnectTokens
+import dev.connect.ui.tokens.Dock
 import dev.connect.ui.tokens.DotGlyph
 import dev.connect.ui.tokens.Glyphs
 import dev.connect.ui.tokens.MotionRole
+import dev.connect.ui.tokens.NavDestination
+import dev.connect.ui.tokens.Sidebar
+import dev.connect.ui.tokens.SidebarItem
 import dev.connect.ui.tokens.motionSpec
 import dev.connect.ui.tokens.motionSpecOf
 import kotlinx.coroutines.delay
@@ -55,6 +62,27 @@ sealed interface Route {
     data object Settings : Route
     data object AddDevice : Route
     data object Gallery : Route
+    data object Controls : Route
+    data class ControlDevice(val id: String) : Route
+    data class Trackpad(val id: String) : Route
+    data class Keys(val id: String) : Route
+    data object Apps : Route
+    data object Files : Route
+}
+
+/** app-shell.md: which of the four destinations a screen belongs to. */
+internal val Route.destination: NavDestination get() = when (this) {
+    Route.Controls, is Route.ControlDevice, is Route.Trackpad, is Route.Keys -> NavDestination.CONTROLS
+    Route.Apps -> NavDestination.APPS
+    Route.Files -> NavDestination.FILES
+    else -> NavDestination.HOME
+}
+
+private fun NavDestination.root(): Route = when (this) {
+    NavDestination.HOME -> Route.Home
+    NavDestination.CONTROLS -> Route.Controls
+    NavDestination.APPS -> Route.Apps
+    NavDestination.FILES -> Route.Files
 }
 
 /**
@@ -92,6 +120,7 @@ private fun Navigator(controller: ConnectController, state: StateSnapshot, platf
     BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
     val go: (Route) -> Unit = { stack += it }
     val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    val select: (NavDestination) -> Unit = { d -> stack.clear(); stack += d.root() }
 
     // A pending pairing is modal: comparing the code is the one thing that matters until it is answered.
     val pairing = state.pairings.firstOrNull()
@@ -99,24 +128,30 @@ private fun Navigator(controller: ConnectController, state: StateSnapshot, platf
     // Resolved here: they depend on the reduced-motion setting, which is read in composition.
     val slide = motionSpecOf<IntOffset>(MotionRole.EMPHASIS)
     val fade = motionSpec(MotionRole.STANDARD)
-    AnimatedContent(
-        targetState = pairing?.id ?: celebrate?.let { "$CONNECTED_PREFIX${it.id}" } ?: route,
-        transitionSpec = {
-            (slideInHorizontally(slide) { it / SLIDE_FRACTION } + fadeIn(fade)).togetherWith(fadeOut(fade))
-        },
-        label = "route",
-    ) { target ->
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.widthIn(max = ConnectTokens.Size.contentMax).fillMaxWidth()) {
-                when (target) {
-                    is String -> when {
-                        target.startsWith(CONNECTED_PREFIX) && celebrate != null -> ConnectedScreen(celebrate)
-                        pairing != null -> PairingScreen(pairing, controller)
+    val modal = pairing != null || celebrate != null
+    // Full-screen control sessions own the whole screen (app-shell.md "no conflicts of buttons"): no dock there.
+    val immersive = route is Route.Trackpad || route is Route.Keys
+    AppShell(state, route, full = modal || immersive, select = select, go = go) {
+        AnimatedContent(
+            targetState = pairing?.id ?: celebrate?.let { "$CONNECTED_PREFIX${it.id}" } ?: route,
+            transitionSpec = {
+                (slideInHorizontally(slide) { it / SLIDE_FRACTION } + fadeIn(fade)).togetherWith(fadeOut(fade))
+            },
+            label = "route",
+        ) { target ->
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.widthIn(max = ConnectTokens.Size.contentMax).fillMaxWidth()) {
+                    when (target) {
+                        is String -> when {
+                            target.startsWith(CONNECTED_PREFIX) && celebrate != null -> ConnectedScreen(celebrate)
+                            pairing != null -> PairingScreen(pairing, controller)
+                        }
+                        is Route -> RouteScreen(target, state, controller, platform, go, back)
                     }
-                    is Route -> RouteScreen(target, state, controller, platform, go, back)
                 }
             }
         }
+        TransferIsland(state, onOpen = { select(NavDestination.FILES) })
     }
 }
 
@@ -181,6 +216,43 @@ private fun RouteScreen(
     Route.Settings -> SettingsScreen(state, platform, go, back)
     Route.AddDevice -> AddDeviceScreen(controller, back)
     Route.Gallery -> GalleryScreen(back)
+    Route.Controls -> ControlsScreen(state, go)
+    is Route.ControlDevice -> ControlDeviceScreen(target.id, state, go, back)
+    is Route.Trackpad -> TrackpadScreen(target.id, state, controller, back)
+    is Route.Keys -> KeysScreen(target.id, state, controller, back)
+    Route.Apps -> AppsScreen()
+    Route.Files -> FilesScreen(state, platform)
+}
+
+/**
+ * app-shell.md: the dock under compactMax, the sidebar at or over it; [full] (modal pairing, immersive control
+ * sessions) gives the content the whole screen.
+ */
+@Composable
+private fun AppShell(
+    state: StateSnapshot,
+    route: Route,
+    full: Boolean,
+    select: (NavDestination) -> Unit,
+    go: (Route) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val compact = maxWidth < ConnectTokens.Size.compactMax
+        when {
+            full -> Box(Modifier.fillMaxSize()) { content() }
+            compact -> Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+                Dock(route.destination, select)
+            }
+            else -> Row(Modifier.fillMaxSize()) {
+                Sidebar(state.node.name, Glyphs.forPlatform(state.node.platform, tablet = true), route.destination, select) {
+                    SidebarItem("Settings", Glyphs.GEAR, route == Route.Settings) { go(Route.Settings) }
+                }
+                Box(Modifier.weight(1f).fillMaxHeight()) { content() }
+            }
+        }
+    }
 }
 
 private const val SLIDE_FRACTION = 6

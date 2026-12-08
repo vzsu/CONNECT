@@ -30,6 +30,7 @@ import dev.connect.api.client.ConnectClient
 import dev.connect.api.model.DeviceView
 import dev.connect.api.model.PairingView
 import dev.connect.api.model.TransferDto
+import dev.connect.api.model.fraction
 import dev.connect.ui.tokens.ConnectTheme
 import dev.connect.ui.tokens.ConnectTokens
 import dev.connect.ui.tokens.DeviceChip
@@ -40,6 +41,7 @@ import dev.connect.ui.tokens.Glyphs
 import dev.connect.ui.tokens.IslandCapsule
 import dev.connect.ui.tokens.IslandState
 import dev.connect.ui.tokens.ProgressPill
+import dev.connect.ui.tokens.TransferCrumbModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -102,4 +104,23 @@ internal suspend fun pollFleet(publish: (Fleet) -> Unit) = withContext(Dispatche
         }
         delay(backoff)
     }
+}
+
+/** app-shell.md Transfer Island: `This PC › Redmi Pad SE` for outgoing, the reverse for incoming. */
+internal fun TransferDto.crumb(devices: List<DeviceView>?, more: Int = 0): TransferCrumbModel {
+    val peerName = devices?.firstOrNull { it.id == peer }?.name ?: peer
+    val out = direction == "OUT"
+    val pct = (fraction * PERCENT).toInt()
+    val rate = if (rateBps > 0) " · ${"%.1f".format(rateBps / BYTES_PER_MB)} MB/s" else ""
+    return TransferCrumbModel(
+        from = if (out) "This PC" else peerName,
+        to = if (out) peerName else "This PC",
+        name = name,
+        fraction = fraction,
+        detail = "$pct%$rate",
+        outgoing = out,
+        failed = state == "FAILED",
+        finished = state == "COMPLETE",
+        more = more,
+    )
 }
