@@ -57,6 +57,9 @@ internal object PcThumbnails {
         decode(File(path), px)?.also { cache["$path@$px"] = it }
     }
 
+    /** For the viewer: screen-sized, and never cached — the LRU is for small tiles only. */
+    suspend fun loadLarge(path: String, px: Int): ImageBitmap? = withContext(Dispatchers.IO) { decode(File(path), px) }
+
     private fun decode(file: File, px: Int): ImageBitmap? = runCatching {
         ImageIO.createImageInputStream(file).use { input ->
             val reader = ImageIO.getImageReaders(input).asSequence().firstOrNull() ?: return null

@@ -46,10 +46,12 @@ import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.rememberWindowState
 import dev.connect.api.model.DeviceView
 import dev.connect.ui.desktop.control.ControlPadWindow
+import dev.connect.ui.desktop.video.ImageViewerWindow
 import dev.connect.ui.desktop.video.VideoWindow
 import dev.connect.ui.tokens.ConnectTheme
 import dev.connect.ui.tokens.ConnectTokens
 import dev.connect.ui.tokens.DotGlyph
+import dev.connect.ui.tokens.FileTileModel
 import dev.connect.ui.tokens.GlyphPattern
 import dev.connect.ui.tokens.Glyphs
 import dev.connect.ui.tokens.NavDestination
@@ -113,6 +115,8 @@ private fun AppBody(page: AppPage, select: (AppPage) -> Unit) {
     var video by remember { mutableStateOf<String?>(null) }
     video?.let { VideoWindow(it) { video = null } }
     var driving by remember { mutableStateOf<DeviceView?>(null) }
+    var photos by remember { mutableStateOf<Pair<List<FileTileModel>, Int>?>(null) }
+    photos?.let { (list, i) -> ImageViewerWindow(list, i) { photos = null } }
     driving?.let { d -> ControlPadWindow(d.id, d.name) { driving = null } }
     Row(Modifier.fillMaxSize()) {
         Sidebar(
@@ -129,7 +133,7 @@ private fun AppBody(page: AppPage, select: (AppPage) -> Unit) {
                 snapshot == null -> Page("CONNECT", "Daemon unreachable") {
                     Card(alert = true) { Body("The daemon isn't running. Start connectd; this window reconnects by itself.") }
                 }
-                else -> PageContent(page, snapshot, data, actions, notice, Openers({ video = it }, { driving = it }))
+                else -> PageContent(page, snapshot, data, actions, notice, Openers({ video = it }, { driving = it }, { list, i -> photos = list to i }))
             }
         }
     }

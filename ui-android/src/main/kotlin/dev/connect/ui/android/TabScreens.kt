@@ -139,12 +139,13 @@ internal fun StateSnapshot.fileTiles(): List<FileTileModel> = transfers
     }
 
 @Composable
-fun FilesScreen(state: StateSnapshot, platform: PlatformActions) {
+fun FilesScreen(state: StateSnapshot, platform: PlatformActions, view: (String) -> Unit) {
     val px = with(LocalDensity.current) { ConnectTokens.Size.tile.roundToPx() }
     FilesGallery(
         items = state.fileTiles(),
         thumbnail = { f -> f.location?.let { platform.thumbnail(it, px) } },
-        onOpen = { f -> f.location?.let(platform::open) },
+        // Photos and videos open in the built-in viewer; documents and the rest in their app.
+        onOpen = { f -> if (f.isMedia()) view(f.id) else f.location?.let(platform::open) },
         header = {
             Column(Modifier.padding(bottom = ConnectTokens.Space.s)) {
                 Label("Files")

@@ -37,6 +37,24 @@ object Thumbnails {
         }.getOrNull()
     }
 
+    /**
+     * For the viewer: the whole picture at about screen size, aspect kept and EXIF rotation applied, not cached (the
+     * LRU holds small tiles only). Thumbnails from loadThumbnail are cropped square, so they are not used here.
+     */
+    fun full(context: Context, location: String, px: Int): Bitmap? {
+        val uri = if (isUri(location)) Uri.parse(location) else Uri.fromFile(File(location))
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val src = android.graphics.ImageDecoder.createSource(context.contentResolver, uri)
+                android.graphics.ImageDecoder.decodeBitmap(src) { decoder, info, _ ->
+                    decoder.setTargetSampleSize(maxOf(1, maxOf(info.size.width, info.size.height) / px))
+                }
+            } else {
+                subsampled(context, uri, px)
+            }
+        }.getOrNull()
+    }
+
     /** A content:// URI another app may read, for a file in this app's own storage. */
     fun shareable(context: Context, path: String): Uri = FileProvider.getUriForFile(context, "${context.packageName}.files", File(path))
 

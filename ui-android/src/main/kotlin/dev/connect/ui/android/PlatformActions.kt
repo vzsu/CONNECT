@@ -35,6 +35,9 @@ interface PlatformActions {
     /** Open a received or sent file in the app the system picks. */
     fun open(location: String) {}
 
+    /** A photo for the viewer: about [px] on its long side, aspect kept. Defaults to the tile decoder. */
+    suspend fun image(location: String, px: Int): androidx.compose.ui.graphics.ImageBitmap? = thumbnail(location, px)
+
     /** True while this phone's CONNECT control (Accessibility) service is on: paired devices can then drive it. */
     fun controlReady(): Boolean = false
 

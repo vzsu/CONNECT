@@ -149,6 +149,22 @@ The whole session uses one local WebSocket.
   folder. Thumbnails are generated on the device that holds the file, at `Size.tile` × density, and cached; nothing
   crosses the network to draw the gallery.
 
+## Viewer (every device)
+
+Photos and videos open in CONNECT, not in another app. Documents and other files still go to their default app.
+
+**Phone and tablet:** a full-bleed pager.
+- Swipe moves one item at a time.
+- Pinch or double-tap zooms. Panning works only while zoomed, so at 1× the swipe always moves the pager.
+- Photos are decoded at screen size with the aspect kept and EXIF rotation applied, using `ImageDecoder` and never
+  the square-cropped system thumbnail.
+- Videos play in place, with play/pause and a seek bar.
+- The top bar shows name · date · size · position, plus "Open with". Tap to hide it.
+
+**PC:** a borderless window.
+- ← → step through photos, the wheel zooms, drag pans, double-click fits, F fills the screen, Esc closes.
+- Photos are decoded subsampled to 1600 px on the short side, uncached (the LRU is for tiles only).
+
 ## Video (PC)
 
 Clicking a video in Files plays it in a borderless dark window.

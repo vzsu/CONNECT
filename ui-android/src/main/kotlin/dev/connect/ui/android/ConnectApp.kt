@@ -68,13 +68,14 @@ sealed interface Route {
     data class Keys(val id: String) : Route
     data object Apps : Route
     data object Files : Route
+    data class Viewer(val id: String) : Route
 }
 
 /** app-shell.md: which of the four destinations a screen belongs to. */
 internal val Route.destination: NavDestination get() = when (this) {
     Route.Controls, is Route.ControlDevice, is Route.Trackpad, is Route.Keys -> NavDestination.CONTROLS
     Route.Apps -> NavDestination.APPS
-    Route.Files -> NavDestination.FILES
+    Route.Files, is Route.Viewer -> NavDestination.FILES
     else -> NavDestination.HOME
 }
 
@@ -130,7 +131,7 @@ private fun Navigator(controller: ConnectController, state: StateSnapshot, platf
     val fade = motionSpec(MotionRole.STANDARD)
     val modal = pairing != null || celebrate != null
     // Full-screen control sessions own the whole screen (app-shell.md "no conflicts of buttons"): no dock there.
-    val immersive = route is Route.Trackpad || route is Route.Keys
+    val immersive = route is Route.Trackpad || route is Route.Keys || route is Route.Viewer
     AppShell(state, route, full = modal || immersive, select = select, go = go) {
         AnimatedContent(
             targetState = pairing?.id ?: celebrate?.let { "$CONNECTED_PREFIX${it.id}" } ?: route,
@@ -140,7 +141,7 @@ private fun Navigator(controller: ConnectController, state: StateSnapshot, platf
             label = "route",
         ) { target ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.widthIn(max = ConnectTokens.Size.contentMax).fillMaxWidth()) {
+                Box(contentBox(target)) {
                     when (target) {
                         is String -> when {
                             target.startsWith(CONNECTED_PREFIX) && celebrate != null -> ConnectedScreen(celebrate)
@@ -221,7 +222,8 @@ private fun RouteScreen(
     is Route.Trackpad -> TrackpadScreen(target.id, state, controller, back)
     is Route.Keys -> KeysScreen(target.id, state, controller, back)
     Route.Apps -> AppsScreen()
-    Route.Files -> FilesScreen(state, platform)
+    Route.Files -> FilesScreen(state, platform) { go(Route.Viewer(it)) }
+    is Route.Viewer -> ViewerScreen(target.id, state, platform, back)
 }
 
 /**
@@ -254,6 +256,10 @@ private fun AppShell(
         }
     }
 }
+
+/** Full-bleed for the viewer; every other screen keeps the readable content width. */
+private fun contentBox(target: Any): Modifier =
+    if (target is Route.Viewer) Modifier.fillMaxSize() else Modifier.widthIn(max = ConnectTokens.Size.contentMax).fillMaxWidth()
 
 private const val SLIDE_FRACTION = 6
 private const val CONNECTED_PREFIX = "connected:"

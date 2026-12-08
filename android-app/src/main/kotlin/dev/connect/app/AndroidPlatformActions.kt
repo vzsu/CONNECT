@@ -132,6 +132,10 @@ class AndroidPlatformActions(private val activity: ComponentActivity) : Platform
         Thumbnails.load(app, location, px)?.asImageBitmap()
     }
 
+    override suspend fun image(location: String, px: Int): ImageBitmap? = withContext(Dispatchers.IO) {
+        Thumbnails.full(app, location, px)?.asImageBitmap()
+    }
+
     override fun open(location: String) {
         val uri = if (location.startsWith("content:") || location.startsWith("file:")) Uri.parse(location) else Thumbnails.shareable(app, location)
         val type = app.contentResolver.getType(uri) ?: android.webkit.MimeTypeMap.getSingleton()

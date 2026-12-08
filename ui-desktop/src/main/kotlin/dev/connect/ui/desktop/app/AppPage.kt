@@ -19,6 +19,7 @@ import dev.connect.ui.tokens.AppsMatrix
 import dev.connect.ui.tokens.ConnectTokens
 import dev.connect.ui.tokens.DeviceChip
 import dev.connect.ui.tokens.FileKind
+import dev.connect.ui.tokens.FileTileModel
 import dev.connect.ui.tokens.FilesGallery
 import dev.connect.ui.tokens.Glyphs
 import kotlinx.coroutines.Dispatchers
@@ -35,13 +36,13 @@ private const val AUDIT_SHOWN = 50
 enum class AppPage { HOME, CONTROLS, APPS, FILES, SETTINGS, ADMIN }
 
 /** The PC window's side windows: a video, or a device to drive. */
-internal class Openers(val video: (String) -> Unit, val drive: (DeviceView) -> Unit)
+internal class Openers(val video: (String) -> Unit, val drive: (DeviceView) -> Unit, val photo: (List<FileTileModel>, Int) -> Unit)
 
 /** One destination's content (app-shell.md "The PC window"). */
 @Composable
 internal fun PageContent(page: AppPage, state: StateSnapshot, data: AppData, actions: Actions, notice: String?, open: Openers) {
     when (page) {
-        AppPage.FILES -> FilesPage(state, notice, open.video)
+        AppPage.FILES -> FilesPage(state, notice, open)
         AppPage.HOME -> Page("Home", state.node.name) {
             notice?.let { Body(it, alert = it.contains("FAILED") || it.contains("COULDN'T")) }
             state.pairings.forEach { PendingPairing(it, actions) }
@@ -60,12 +61,21 @@ internal fun PageContent(page: AppPage, state: StateSnapshot, data: AppData, act
 
 /** The PC's default view: every file that came or went, as a gallery. */
 @Composable
-private fun FilesPage(state: StateSnapshot, notice: String?, play: (String) -> Unit) {
+private fun FilesPage(state: StateSnapshot, notice: String?, open: Openers) {
+    val tiles = state.fileTiles()
     FilesGallery(
-        items = state.fileTiles(),
+        items = tiles,
         thumbnail = { t -> t.location?.let { PcThumbnails.load(it, THUMB_PX) } },
-        // Videos play in our own VLC-backed window when VLC is installed; everything else opens in its default app.
-        onOpen = { t -> t.location?.let { if (t.kind == FileKind.VIDEO && LibVlc.available) play(it) else PcThumbnails.open(it) } },
+        // Photos open in the built-in viewer, videos in the VLC-backed player when VLC is installed; the rest in their app.
+        onOpen = { t ->
+            val photos = tiles.filter { it.kind == FileKind.PHOTO && it.location != null }
+            when {
+                t.location == null -> Unit
+                t.kind == FileKind.PHOTO -> open.photo(photos, photos.indexOf(t))
+                t.kind == FileKind.VIDEO && LibVlc.available -> open.video(t.location!!)
+                else -> PcThumbnails.open(t.location!!)
+            }
+        },
         modifier = Modifier.fillMaxSize().padding(ConnectTokens.Space.l),
     ) {
         Column(Modifier.padding(bottom = ConnectTokens.Space.m)) {
