@@ -113,6 +113,29 @@ Controls
   folder. Thumbnails are generated on the device that holds the file, at `Size.tile` × density, and cached; nothing
   crosses the network to draw the gallery.
 
+## Video (PC)
+
+Clicking a video in Files plays it in a borderless dark window.
+
+- **Decoding:** libVLC 3.x from the user's own VLC install, located through the registry key
+  `HKLM\SOFTWARE\VideoLAN\VLC\InstallDir` or Program Files.
+- **Codecs:** whatever VLC plays, CONNECT plays. Hardware decoding is used where the GPU offers it.
+- **Binding:** JNA directly, not vlcj (which is GPL). Nothing native ships with CONNECT.
+- **Rendering:** VLC draws straight into a heavyweight canvas through its HWND, so frames never pass through the JVM
+  heap.
+
+Controls:
+
+| Input | Action |
+| --- | --- |
+| Click, or Space | Play or pause |
+| Double-click, or F | Full screen |
+| ← / → | Jump 10 s |
+| Click on the bar | Seek |
+| Esc | Close |
+
+Without VLC, videos open in the system player instead.
+
 ## Send from Explorer (PC)
 
 Right-clicking any file shows a **CONNECT** submenu with three entries:

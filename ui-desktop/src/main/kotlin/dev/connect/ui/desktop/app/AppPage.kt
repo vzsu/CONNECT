@@ -12,10 +12,12 @@ import dev.connect.api.client.ConnectClient
 import dev.connect.api.model.AuditView
 import dev.connect.api.model.StateSnapshot
 import dev.connect.ui.desktop.island.chip
+import dev.connect.ui.desktop.video.LibVlc
 import dev.connect.ui.tokens.ActionPill
 import dev.connect.ui.tokens.AppsMatrix
 import dev.connect.ui.tokens.ConnectTokens
 import dev.connect.ui.tokens.DeviceChip
+import dev.connect.ui.tokens.FileKind
 import dev.connect.ui.tokens.FilesGallery
 import dev.connect.ui.tokens.Glyphs
 import kotlinx.coroutines.Dispatchers
@@ -33,9 +35,9 @@ enum class AppPage { HOME, CONTROLS, APPS, FILES, SETTINGS, ADMIN }
 
 /** One destination's content (app-shell.md "The PC window"). */
 @Composable
-internal fun PageContent(page: AppPage, state: StateSnapshot, data: AppData, actions: Actions, notice: String?) {
+internal fun PageContent(page: AppPage, state: StateSnapshot, data: AppData, actions: Actions, notice: String?, play: (String) -> Unit) {
     when (page) {
-        AppPage.FILES -> FilesPage(state, notice)
+        AppPage.FILES -> FilesPage(state, notice, play)
         AppPage.HOME -> Page("Home", state.node.name) {
             notice?.let { Body(it, alert = it.contains("FAILED") || it.contains("COULDN'T")) }
             state.pairings.forEach { PendingPairing(it, actions) }
@@ -54,11 +56,12 @@ internal fun PageContent(page: AppPage, state: StateSnapshot, data: AppData, act
 
 /** The PC's default view: every file that came or went, as a gallery. */
 @Composable
-private fun FilesPage(state: StateSnapshot, notice: String?) {
+private fun FilesPage(state: StateSnapshot, notice: String?, play: (String) -> Unit) {
     FilesGallery(
         items = state.fileTiles(),
         thumbnail = { t -> t.location?.let { PcThumbnails.load(it, THUMB_PX) } },
-        onOpen = { t -> t.location?.let(PcThumbnails::open) },
+        // Videos play in our own VLC-backed window when VLC is installed; everything else opens in its default app.
+        onOpen = { t -> t.location?.let { if (t.kind == FileKind.VIDEO && LibVlc.available) play(it) else PcThumbnails.open(it) } },
         modifier = Modifier.fillMaxSize().padding(ConnectTokens.Space.l),
     ) {
         Column(Modifier.padding(bottom = ConnectTokens.Space.m)) {

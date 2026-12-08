@@ -44,6 +44,7 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.rememberWindowState
+import dev.connect.ui.desktop.video.VideoWindow
 import dev.connect.ui.tokens.ConnectTheme
 import dev.connect.ui.tokens.ConnectTokens
 import dev.connect.ui.tokens.DotGlyph
@@ -107,6 +108,8 @@ private fun AppBody(page: AppPage, select: (AppPage) -> Unit) {
     LaunchedEffect(notice) { if (notice != null) { delay(NOTICE_MILLIS); notice = null } }
     val actions = Actions(rememberCoroutineScope()) { notice = it }
     val snapshot = data.state
+    var video by remember { mutableStateOf<String?>(null) }
+    video?.let { VideoWindow(it) { video = null } }
     Row(Modifier.fillMaxSize()) {
         Sidebar(
             deviceName = snapshot?.node?.name ?: "CONNECT",
@@ -122,7 +125,7 @@ private fun AppBody(page: AppPage, select: (AppPage) -> Unit) {
                 snapshot == null -> Page("CONNECT", "Daemon unreachable") {
                     Card(alert = true) { Body("The daemon isn't running. Start connectd; this window reconnects by itself.") }
                 }
-                else -> PageContent(page, snapshot, data, actions, notice)
+                else -> PageContent(page, snapshot, data, actions, notice) { video = it }
             }
         }
     }
