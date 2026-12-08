@@ -63,7 +63,7 @@ import androidx.compose.ui.geometry.Size as GeometrySize
  */
 
 /** Centre-to-centre distance of dot-matrix dots, as a multiple of the dot diameter. */
-private const val DOT_PITCH = 1.5f
+internal const val DOT_PITCH = 1.5f
 /** How far a pressed pill sinks. A ratio, not a design dimension. */
 private const val PRESSED_SCALE = 0.96f
 /** Where a capability mark starts when its mode changes; it springs back to full size with Motion.snappy. */

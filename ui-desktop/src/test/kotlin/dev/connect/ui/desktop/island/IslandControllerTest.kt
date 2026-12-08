@@ -42,4 +42,22 @@ class IslandControllerTest {
         c.hover(false, 30); c.hover(true, 40)
         assertEquals(IslandState.IDLE, c.state(busy = false, nowMillis = 40))
     }
+
+    @Test
+    fun `a file drag expands it, even from a pinned stub, and ending the drag lets it settle`() {
+        c.hover(true, 0); c.collapseToStub()
+        c.drag(true)
+        assertEquals(IslandState.EXPANDED, c.state(busy = false, nowMillis = 10))
+        c.drag(false)
+        assertEquals(IslandState.IDLE, c.state(busy = false, nowMillis = 20))
+    }
+
+    @Test
+    fun `attention holds its state over everything but a drag, then lets go`() {
+        c.attention(IslandState.EXPANDED)
+        assertEquals(IslandState.EXPANDED, c.state(busy = false, nowMillis = 10_000))
+        c.drag(true); c.drag(false)
+        c.attention(null)
+        assertEquals(IslandState.STUB, c.state(busy = false, nowMillis = 10_000))
+    }
 }

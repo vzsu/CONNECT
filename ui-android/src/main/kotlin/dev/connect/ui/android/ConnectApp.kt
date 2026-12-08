@@ -34,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.connect.api.model.DeviceView
+import dev.connect.api.model.PairingView
 import dev.connect.api.model.StateSnapshot
 import dev.connect.ui.tokens.ActionPill
 import dev.connect.ui.tokens.ConnectTheme
@@ -93,11 +95,12 @@ private fun Navigator(controller: ConnectController, state: StateSnapshot, platf
 
     // A pending pairing is modal: comparing the code is the one thing that matters until it is answered.
     val pairing = state.pairings.firstOrNull()
+    val celebrate = rememberJustPaired(pairing, state)
     // Resolved here: they depend on the reduced-motion setting, which is read in composition.
     val slide = motionSpecOf<IntOffset>(MotionRole.EMPHASIS)
     val fade = motionSpec(MotionRole.STANDARD)
     AnimatedContent(
-        targetState = pairing?.id ?: route,
+        targetState = pairing?.id ?: celebrate?.let { "$CONNECTED_PREFIX${it.id}" } ?: route,
         transitionSpec = {
             (slideInHorizontally(slide) { it / SLIDE_FRACTION } + fadeIn(fade)).togetherWith(fadeOut(fade))
         },
@@ -105,14 +108,12 @@ private fun Navigator(controller: ConnectController, state: StateSnapshot, platf
     ) { target ->
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = ConnectTokens.Size.contentMax).fillMaxWidth()) {
-                when {
-                    target is String && pairing != null -> PairingScreen(pairing, controller)
-                    target == Route.Home -> HomeScreen(state, controller, platform, go)
-                    target is Route.Device -> DeviceScreen(target.id, state, controller, platform, back)
-                    target == Route.Transfers -> TransfersScreen(state, controller, back)
-                    target == Route.Settings -> SettingsScreen(state, platform, go, back)
-                    target == Route.AddDevice -> AddDeviceScreen(controller, back)
-                    target == Route.Gallery -> GalleryScreen(back)
+                when (target) {
+                    is String -> when {
+                        target.startsWith(CONNECTED_PREFIX) && celebrate != null -> ConnectedScreen(celebrate)
+                        pairing != null -> PairingScreen(pairing, controller)
+                    }
+                    is Route -> RouteScreen(target, state, controller, platform, go, back)
                 }
             }
         }
@@ -165,5 +166,42 @@ private fun Messages(controller: ConnectController, modifier: Modifier) {
     }
 }
 
+@Composable
+private fun RouteScreen(
+    target: Route,
+    state: StateSnapshot,
+    controller: ConnectController,
+    platform: PlatformActions,
+    go: (Route) -> Unit,
+    back: () -> Unit,
+) = when (target) {
+    Route.Home -> HomeScreen(state, controller, platform, go)
+    is Route.Device -> DeviceScreen(target.id, state, controller, platform, back)
+    Route.Transfers -> TransfersScreen(state, controller, back)
+    Route.Settings -> SettingsScreen(state, platform, go, back)
+    Route.AddDevice -> AddDeviceScreen(controller, back)
+    Route.Gallery -> GalleryScreen(back)
+}
+
 private const val SLIDE_FRACTION = 6
+private const val CONNECTED_PREFIX = "connected:"
+private const val CONNECTED_MILLIS = 3_500L
+
+/**
+ * The device a pairing just produced, for [CONNECTED_MILLIS] once it is paired and connected: the pairing screen
+ * hands over to [ConnectedScreen] instead of dropping straight back to Home, so both ends see the same moment.
+ */
+@Composable
+private fun rememberJustPaired(pairing: PairingView?, state: StateSnapshot): DeviceView? {
+    var waitingFor by remember { mutableStateOf<String?>(null) }
+    var shown by remember { mutableStateOf<DeviceView?>(null) }
+    LaunchedEffect(pairing?.id) { if (pairing != null) waitingFor = pairing.peer }
+    LaunchedEffect(pairing, state.devices, waitingFor) {
+        val peer = waitingFor ?: return@LaunchedEffect
+        if (pairing != null) return@LaunchedEffect
+        state.devices.firstOrNull { it.id == peer && it.paired && it.connected }?.let { shown = it; waitingFor = null }
+    }
+    LaunchedEffect(shown) { if (shown != null) { delay(CONNECTED_MILLIS); shown = null } }
+    return shown
+}
 private const val MESSAGE_MS = 4_000L
