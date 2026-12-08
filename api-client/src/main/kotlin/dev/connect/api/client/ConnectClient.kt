@@ -28,6 +28,8 @@ import dev.connect.api.model.RingRequest
 import dev.connect.api.model.RoleRequest
 import dev.connect.api.model.SendRequest
 import dev.connect.api.model.SendResult
+import dev.connect.api.model.SettingsUpdate
+import dev.connect.api.model.SettingsView
 import dev.connect.api.model.StateSnapshot
 import dev.connect.api.model.TransferDto
 import io.ktor.client.HttpClient
@@ -141,6 +143,9 @@ class ConnectClient(val port: Int, private val token: String, private val host: 
     suspend fun node() = call(HttpMethod.Get, "/v1/node", NodeInfo.serializer())
     suspend fun setRole(admin: Boolean) = call(HttpMethod.Put, "/v1/node/role", NodeInfo.serializer(), enc(RoleRequest(admin)))
     suspend fun shutdown() = call(HttpMethod.Post, "/v1/node/shutdown", Ack.serializer())
+    suspend fun settings() = call(HttpMethod.Get, "/v1/settings", SettingsView.serializer())
+    suspend fun updateSettings(change: SettingsUpdate) =
+        call(HttpMethod.Put, "/v1/settings", SettingsView.serializer(), enc(change))
     suspend fun openApi() = call(HttpMethod.Get, "/v1/openapi.json", JsonObject.serializer())
 
     // ------------------------------------------------------------------------------------------ devices

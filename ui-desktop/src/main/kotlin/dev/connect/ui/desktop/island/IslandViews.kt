@@ -58,7 +58,11 @@ internal class IslandExtras(
 )
 
 /** What the Island can ask the daemon to do. */
-internal class IslandActions(val answer: (PairingView, Boolean) -> Unit, val pair: (DeviceView) -> Unit)
+internal class IslandActions(
+    val answer: (PairingView, Boolean) -> Unit,
+    val pair: (DeviceView) -> Unit,
+    val openSettings: () -> Unit,
+)
 
 @Composable
 internal fun IslandContent(fleet: Fleet, islandState: IslandState, controller: IslandController, extras: IslandExtras) {
@@ -172,6 +176,9 @@ internal fun PanelHeader(extras: IslandExtras, onCollapse: () -> Unit) {
         val failed = extras.notice?.contains("FAILED") == true || extras.notice?.contains("COULDN'T") == true
         val color = if (failed) ConnectTheme.palette.accent else ConnectTheme.palette.textSecondary
         BasicText(header, style = ConnectTheme.type.label.copy(color = color), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Box(Modifier.clickable(role = Role.Button, onClickLabel = "Settings", onClick = extras.actions.openSettings).padding(ConnectTokens.Space.s)) {
+            DotGlyph(Glyphs.GEAR, color = ConnectTheme.palette.textSecondary)
+        }
         CollapseArrow(onCollapse)
     }
 }

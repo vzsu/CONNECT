@@ -219,3 +219,25 @@ data class AuditView(
 )
 
 fun JsonObject.str(key: String): String? = (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+
+/**
+ * The owner-editable part of config.toml. Read from the file, so it shows what the next start will use;
+ * [restartNeeded] is true while that differs from what the running daemon loaded.
+ */
+@Serializable
+data class SettingsView(
+    val name: String,
+    val autoAccept: Boolean,
+    val destination: String,
+    val mdns: Boolean,
+    val restartNeeded: Boolean = false,
+)
+
+/** A partial change to [SettingsView]: null fields are left as they are. */
+@Serializable
+data class SettingsUpdate(
+    val name: String? = null,
+    val autoAccept: Boolean? = null,
+    val destination: String? = null,
+    val mdns: Boolean? = null,
+)

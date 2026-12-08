@@ -26,9 +26,13 @@ import dev.connect.api.model.RingRequest
 import dev.connect.api.model.RoleRequest
 import dev.connect.api.model.SendRequest
 import dev.connect.api.model.SendResult
+import dev.connect.api.model.SettingsUpdate
+import dev.connect.api.model.SettingsView
 import dev.connect.api.model.StageRow
 import dev.connect.api.model.StateSnapshot
 import dev.connect.api.model.TransferDto
+import dev.connect.core.config.Config
+import dev.connect.core.config.ConfigEdit
 import dev.connect.core.envelope.NodeId
 import dev.connect.core.plugin.PluginHealth
 import dev.connect.core.session.caps.Capability
@@ -57,6 +61,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
 /** The REST surface of local-api-cli.md, plus the few extras the UIs need (pairings, prompts, role, connect, diagnose). */
+private const val MAX_NAME = 64
+
 class Routes(private val d: Daemon, private val server: ApiServer) {
     private val node get() = d.node
     private val files get() = node.host.plugin(FilesPlugin.ID) as? FilesPlugin
@@ -79,6 +85,11 @@ class Routes(private val d: Daemon, private val server: ApiServer) {
             request = RoleRequest.serializer(), response = NodeInfo.serializer()) {
             node.setRole(body<RoleRequest>().admin); reply(nodeInfo())
         }
+
+        op(get, "/v1/settings", "Owner settings from config.toml (name, auto-accept, receive folder, mDNS)", "state",
+            response = SettingsView.serializer()) { reply(settings()) }
+        op(put, "/v1/settings", "Change owner settings in config.toml, keeping its comments; applies on the next start", "state",
+            request = SettingsUpdate.serializer(), response = SettingsView.serializer()) { reply(updateSettings(body())) }
 
         // ---------------------------------------------------------------- devices & pairing
         op(get, "/v1/devices", "Paired and discovered devices", "devices", response = ListSerializer(DeviceView.serializer())) { reply(devices()) }
@@ -245,6 +256,47 @@ class Routes(private val d: Daemon, private val server: ApiServer) {
     }
 
     // ------------------------------------------------------------------------------------------ views
+
+    private fun configFile() = d.config.path ?: throw ApiProblem(HttpStatusCode.Conflict, "No config file", "this daemon runs without config.toml",
+        ApiServer.TYPE + "no-config")
+
+    private fun settingsOf(c: Config) = SettingsView(
+        name = c.node.string("display_name", node.displayName),
+        autoAccept = c.plugin(FilesPlugin.ID).bool("auto_accept", true),
+        destination = c.plugin(FilesPlugin.ID).string("destination", ""),
+        mdns = c.section("discovery").bool("mdns", true),
+    )
+
+    fun settings(): SettingsView {
+        val onDisk = settingsOf(Config.load(configFile()))
+        return onDisk.copy(restartNeeded = onDisk != settingsOf(d.config))
+    }
+
+    @Synchronized
+    fun updateSettings(u: SettingsUpdate): SettingsView {
+        val file = configFile()
+        u.name?.let {
+            if (it.isBlank() || it.length > MAX_NAME || it.any(Char::isISOControl)) {
+                throw ApiProblem(HttpStatusCode.BadRequest, "Bad name", "1-$MAX_NAME printable characters", ApiServer.TYPE + "bad-request")
+            }
+        }
+        u.destination?.let {
+            if (it.isNotEmpty() && !java.nio.file.Path.of(it).isAbsolute) {
+                throw ApiProblem(HttpStatusCode.BadRequest, "Bad folder", "the receive folder must be an absolute path, or empty for the default",
+                    ApiServer.TYPE + "bad-request")
+            }
+        }
+        var text = java.nio.file.Files.readString(file)
+        u.name?.let { text = ConfigEdit.set(text, "node", "display_name", it.trim()) }
+        u.autoAccept?.let { text = ConfigEdit.set(text, "plugins.${FilesPlugin.ID}", "auto_accept", it) }
+        u.destination?.let { text = ConfigEdit.set(text, "plugins.${FilesPlugin.ID}", "destination", it) }
+        u.mdns?.let { text = ConfigEdit.set(text, "discovery", "mdns", it) }
+        Config.parse(text) // never write a file the next start cannot read
+        val tmp = file.resolveSibling("config.toml.tmp")
+        java.nio.file.Files.writeString(tmp, text)
+        java.nio.file.Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        return settings()
+    }
 
     fun nodeInfo() = NodeInfo(
         id = node.selfId, name = node.displayName, platform = node.platform.name, admin = node.isAdmin,

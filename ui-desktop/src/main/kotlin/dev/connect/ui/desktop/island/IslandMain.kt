@@ -30,6 +30,7 @@ import dev.connect.api.client.ConnectClient
 import dev.connect.api.model.DeviceView
 import dev.connect.api.model.PairingView
 import dev.connect.api.model.TransferDto
+import dev.connect.ui.desktop.app.SettingsWindow
 import dev.connect.ui.tokens.ConnectTheme
 import dev.connect.ui.tokens.ConnectTokens
 import dev.connect.ui.tokens.DeviceChip
@@ -59,7 +60,9 @@ internal const val NOTICE_MILLIS = 5_000L
 internal const val CELEBRATE_MILLIS = 3_500L
 internal const val NEARBY_SHOWN = 2
 
-fun main() = application {
+fun main(args: Array<String>) = application {
+    var settingsOpen by remember { mutableStateOf("--settings" in args) }
+    if (settingsOpen) SettingsWindow(onClose = { settingsOpen = false })
     val controller = remember { IslandController() }
     var islandState by remember { mutableStateOf(IslandState.STUB) }
     var fullscreen by remember { mutableStateOf(false) }
@@ -105,14 +108,14 @@ fun main() = application {
                 onFullscreen = { fullscreen = it },
             )
         }
-        val extras = rememberIslandExtras(window, controller, live)
+        val extras = rememberIslandExtras(window, controller, live) { settingsOpen = true }
         ConnectTheme { IslandContent(fleet, islandState, controller, extras) }
     }
 }
 
 /** Drop target, the notice line and the daemon actions — the Island's interactive half. */
 @Composable
-private fun rememberIslandExtras(window: java.awt.Window, controller: IslandController, live: LiveFleet): IslandExtras {
+private fun rememberIslandExtras(window: java.awt.Window, controller: IslandController, live: LiveFleet, openSettings: () -> Unit): IslandExtras {
     val scope = rememberCoroutineScope()
     val zones = remember { DropZones() }
     var dragging by remember { mutableStateOf(false) }
@@ -135,6 +138,7 @@ private fun rememberIslandExtras(window: java.awt.Window, controller: IslandCont
             scope.api(if (accept) "PAIRING FAILED" else "COULDN'T CANCEL", { notice = it }) { it.confirm(p.id, sas = p.sas, accept = accept) }
         },
         pair = { d -> scope.api("PAIRING FAILED", { notice = it }) { c -> d.address?.let { c.pair(it) } } },
+        openSettings = openSettings,
     )
     return IslandExtras(drop, zones, dragging, notice, live.celebrate.value, actions)
 }

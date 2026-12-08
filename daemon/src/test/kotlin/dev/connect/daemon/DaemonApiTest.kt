@@ -119,6 +119,26 @@ class DaemonApiTest {
     }
 
     @Test
+    fun `settings edit config toml in place and flag a restart`() = runBlocking {
+        val d = daemon("pc"); d.start()
+        val c = client(d)
+        val before = c.settings()
+        assertEquals("pc", before.name)
+        assertFalse(before.restartNeeded)
+        val dest = d.options.home.resolve("inbox").toAbsolutePath().toString()
+        val after = c.updateSettings(dev.connect.api.model.SettingsUpdate(name = "Desk", autoAccept = false, destination = dest))
+        assertEquals("Desk", after.name)
+        assertFalse(after.autoAccept)
+        assertEquals(dest, after.destination)
+        assertTrue(after.restartNeeded)
+        val text = Files.readString(d.options.home.resolve("config.toml"))
+        assertTrue(text.contains("# FR-5.4"), "comments survive")
+        val bad = assertFailsWith<ApiException> { c.updateSettings(dev.connect.api.model.SettingsUpdate(destination = "relative/dir")) }
+        assertEquals(400, bad.problem.status)
+        assertEquals("Desk", c.settings().name, "a refused change writes nothing")
+    }
+
+    @Test
     fun `port in use falls back to the next and the client finds it`() = runBlocking {
         val p = ServerSocket(0).use { it.localPort }
         ServerSocket().use { blocker ->

@@ -157,7 +157,14 @@ utilisation 69–84 %, p95 queue 2.5–66 ms, all within thresholds.
     (2026-12-08: "first i want that notch in my laptop screen"). `ui-desktop/` has all four states, device dots,
     live transfer progress, `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW` (verified: exstyle `0x8000080`), click-through
     outside the capsule, follow-the-cursor monitor placement and fullscreen hiding, through `api-client` only.
-    Not done from `island-window.md`: drag-and-drop onto the Island, a "start the daemon" action (it says how
+    Since added: drag-and-drop to send (verified, 5 MB to the Redmi, hash matches), pairing from the Island (NEARBY →
+    PAIR, the SAS card takes over the expanded state; the Pixel 6a was paired this way), the shared `ConnectedLink`
+    moment on both the Island and the phone, and a CONNECT window from the Island's gear (`ui-desktop/.../app/`):
+    devices with unpair and the capability matrix, nearby + pairing, and owner settings through a new
+    `GET/PUT /v1/settings` that edits config.toml in place (comments kept; applies on the next start, flagged by
+    `restartNeeded`). No spec covers a desktop main window: it mirrors the Android Settings/Device screens, and its
+    layout pieces are copies of ui-android `Parts.kt` (follow-up: move them into ui-tokens).
+    Not done from `island-window.md`: a "start the daemon" action (it says how
     instead), Esc/click-outside (it collapses after 2 s away, since the Island never takes focus), `WM_DPICHANGED`
     relayout, and the mixed-DPI / multi-monitor / z-order tests (one 1536×864 screen only). Run
     `./gradlew :ui-desktop:createDistributable`, then `ui-desktop/build/compose/binaries/main/app/ui-desktop/ui-desktop.exe`
