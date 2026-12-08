@@ -67,7 +67,7 @@ Even collapsed, the stub shows connected devices as small dots — this is the F
 
 | Situation | Behaviour |
 |---|---|
-| Fullscreen app (game, video) | Hide entirely. Detect via `SHQueryUserNotificationState` or a fullscreen-window check. Nobody wants an overlay during a film. |
+| Fullscreen app (game, video) | **Stays visible (owner decision 2026-12-08: "always on the top most").** It was hidden here before. |
 | A window maximised underneath | Stay, but collapsed and click-through |
 | Multi-monitor | Follow the monitor containing the cursor, or pin to a user-chosen monitor. Setting, default "follow cursor". |
 | DPI change between monitors | Re-layout on `WM_DPICHANGED`. Test this; mixed-DPI setups are where overlay windows look broken. |
@@ -95,7 +95,14 @@ Implement OLE drag-and-drop (`IDropTarget`). On `DragEnter`, expand to show devi
 | Island crashes | Daemon is unaffected — separate concerns, separate processes if practical |
 | Another always-on-top window above it | Accept it. Do not fight for z-order with a loop; that is how you make something that flickers forever. |
 
-The last one deserves emphasis: periodically re-asserting topmost status to beat another app is a well-known pathology. Set topmost once, re-assert on display change, and otherwise leave it.
+Periodically re-asserting topmost status to beat another app is a well-known pathology. The owner still wants the
+Island always on top (2026-12-08), so it re-asserts in a narrow way:
+
+- About once a second it walks the z-order above itself.
+- It raises itself only if a visible window there overlaps its rectangle.
+
+An untouched screen therefore sees no `SetWindowPos` calls at all, and two topmost apps that don't overlap never
+trade places.
 
 ---
 
@@ -108,7 +115,7 @@ The last one deserves emphasis: periodically re-asserting topmost status to beat
 | Click-through when collapsed | manual | Clicks reach the window behind |
 | Collapse to stub showing device dots | manual | FR-7.5 |
 | Interruptible animation | manual | Reversing mid-transition is smooth, no snap |
-| Fullscreen app | manual | Island hides |
+| Fullscreen app | manual | Island stays visible on top |
 | Multi-monitor follow | manual | Moves with the cursor |
 | Mixed DPI | manual | Correct size and position on both monitors |
 | Drop files onto the Island | manual | Picker appears, transfer starts |
@@ -134,6 +141,6 @@ The last one deserves emphasis: periodically re-asserting topmost status to beat
 **Do not:**
 - Add window chrome of any kind.
 - Let the window take focus.
-- Re-assert topmost in a timer loop.
+- Re-assert topmost blindly in a timer loop. Raise only when something above actually overlaps (see above).
 - Hide the Island when the daemon stops.
 - Use a non-interruptible animation anywhere in this window.
