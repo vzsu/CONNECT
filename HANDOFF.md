@@ -179,6 +179,14 @@ utilisation 69–84 %, p95 queue 2.5–66 ms, all within thresholds.
     `WindowsInputInjector` (SendInput); the pipe is `/v1/input/stream`. Verified on hardware: a swipe on the Redmi's
     trackpad moved the PC cursor 400,400 → 818,609 and back, 103 applied, 0 dropped. Not done: phone as a target
     (Shizuku), screen mirror (Phase 5), the PC's borderless main window with sidebar and Admin, gamepads.
+    Same deviation, later on 2026-12-08:
+    - **PC window:** borderless, with a sidebar, Files as the default view, and Admin.
+    - **Explorer menu:** right-click → CONNECT → two named devices, or "Choose device…". Verified sending to the
+      Redmi.
+    - **Video player:** a libVLC/JNA player. Not verified, because VLC is not installed here.
+    - **Phones as control targets:** through the CONNECT control Accessibility service, driven from a phone's
+      Mouse/Keys tiles or from the PC pad window. Not verified on hardware yet: the owner has to turn the service on.
+    - **Fix:** the settings routes no longer use Java 11 file APIs, which `checkAndroidApi` caught.
 
 ## Hardware exit criteria — needs a real Windows PC + Android phone on one Wi-Fi
 

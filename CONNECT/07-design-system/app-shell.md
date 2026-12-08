@@ -95,6 +95,42 @@ Controls
 - **The other direction (owner request):** Settings → "Control phones from this PC" lets the PC's own mouse,
   trackpad and keyboard drive a phone. Pushing the cursor off the configured screen edge crosses onto the phone
   (`04-features/input-edge-crossing.md`), or the PC's Controls view opens the phone's screen in a window.
+### Controls → a phone (built 2026-12-08, before mirroring)
+
+Until mirroring lands, a phone target offers the same **MOUSE** and **KEYBOARD** tiles as a PC. The phone draws a
+cursor, and the person driving it looks at the phone itself. The phone acts through **CONNECT control**, an
+Accessibility service the owner turns on once: Controls → "Allow control of this phone" → system Accessibility
+settings.
+
+The service reads no screen content and keeps no event stream. Inputs map like this:
+
+| Input from the source | What the phone does |
+| --- | --- |
+| Motion | Moves a dot drawn in an accessibility overlay. The overlay is never touchable and hides after 3 s idle. |
+| Left down…up | A tap, or a drag from the press point to the release point if the cursor moved |
+| Right click, or Esc | Back |
+| Win, or Home | Home |
+| Alt+Tab | Recents |
+| Wheel | A short swipe under the cursor |
+| Typed text, Backspace | Rewrites the focused field (`ACTION_SET_TEXT`) |
+| Enter | The IME action (Android 11+) |
+
+While the service is off, the injector does nothing. Shizuku can replace it later for pixel-exact pointer events and
+real key events.
+
+### Controls → from the PC
+
+The PC's Controls page lists connected devices, each with "Use this PC's mouse and keyboard". That opens a small
+borderless pad window:
+
+1. Click the pad to capture. The cursor hides and is pinned to the window centre with `Robot`, so every motion becomes
+   a relative delta.
+2. Keys that produce characters go as text, which keeps the layout correct. Other keys go as HID codes.
+3. Ctrl+Esc, or switching to another window, releases, and every key the PC still holds down is released on the
+   target.
+
+The whole session uses one local WebSocket.
+
 - **Gamepads: later, by owner decision (2026-12-08).** Planned in this order: a controller connected to the target
   phone keeps working while it is mirrored; a physical pad on the controlling phone passes through to the target;
   the phone screen becomes an on-screen gamepad (a PC target shows an Xbox controller via ViGEmBus).

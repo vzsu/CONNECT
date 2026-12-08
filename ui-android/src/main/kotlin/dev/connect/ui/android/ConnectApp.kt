@@ -216,7 +216,7 @@ private fun RouteScreen(
     Route.Settings -> SettingsScreen(state, platform, go, back)
     Route.AddDevice -> AddDeviceScreen(controller, back)
     Route.Gallery -> GalleryScreen(back)
-    Route.Controls -> ControlsScreen(state, go)
+    Route.Controls -> ControlsScreen(state, platform, go)
     is Route.ControlDevice -> ControlDeviceScreen(target.id, state, go, back)
     is Route.Trackpad -> TrackpadScreen(target.id, state, controller, back)
     is Route.Keys -> KeysScreen(target.id, state, controller, back)

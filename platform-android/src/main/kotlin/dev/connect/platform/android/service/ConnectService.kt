@@ -20,6 +20,7 @@ import dev.connect.platform.android.AndroidLogger
 import dev.connect.platform.android.crypto.KeystoreSecretStore
 import dev.connect.platform.android.discovery.NsdDiscovery
 import dev.connect.platform.android.fleet.AndroidFleetProbe
+import dev.connect.platform.android.input.AccessibilityInjector
 import dev.connect.platform.android.storage.AndroidDbFactory
 import dev.connect.platform.android.storage.AndroidDestination
 import dev.connect.platform.android.storage.AndroidSources
@@ -140,8 +141,8 @@ class ConnectService : LifecycleService() {
                                     ),
                                     PingPlugin(),
                                     FleetPlugin(probe),
-                                    // Source side only for now: driving this phone needs Shizuku (apps-matrix.md).
-                                    InputPlugin(injector = null),
+                                    // Target side through the Accessibility route; a no-op until the owner turns it on.
+                                    InputPlugin(injector = AccessibilityInjector()),
                                 )
                             },
                             discovery = { NsdDiscovery(this@ConnectService, it) },

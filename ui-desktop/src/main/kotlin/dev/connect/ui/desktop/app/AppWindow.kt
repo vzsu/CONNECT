@@ -44,6 +44,8 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.rememberWindowState
+import dev.connect.api.model.DeviceView
+import dev.connect.ui.desktop.control.ControlPadWindow
 import dev.connect.ui.desktop.video.VideoWindow
 import dev.connect.ui.tokens.ConnectTheme
 import dev.connect.ui.tokens.ConnectTokens
@@ -110,6 +112,8 @@ private fun AppBody(page: AppPage, select: (AppPage) -> Unit) {
     val snapshot = data.state
     var video by remember { mutableStateOf<String?>(null) }
     video?.let { VideoWindow(it) { video = null } }
+    var driving by remember { mutableStateOf<DeviceView?>(null) }
+    driving?.let { d -> ControlPadWindow(d.id, d.name) { driving = null } }
     Row(Modifier.fillMaxSize()) {
         Sidebar(
             deviceName = snapshot?.node?.name ?: "CONNECT",
@@ -125,7 +129,7 @@ private fun AppBody(page: AppPage, select: (AppPage) -> Unit) {
                 snapshot == null -> Page("CONNECT", "Daemon unreachable") {
                     Card(alert = true) { Body("The daemon isn't running. Start connectd; this window reconnects by itself.") }
                 }
-                else -> PageContent(page, snapshot, data, actions, notice) { video = it }
+                else -> PageContent(page, snapshot, data, actions, notice, Openers({ video = it }, { driving = it }))
             }
         }
     }

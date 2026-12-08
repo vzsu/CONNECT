@@ -102,6 +102,12 @@ class AndroidPlatformActions(private val activity: ComponentActivity) : Platform
         }
     }
 
+    override fun controlReady() = dev.connect.platform.android.input.ControlService.current != null
+
+    override fun openControlSettings() {
+        launch { activity.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+    }
+
     override fun openOemSettings() {
         val vendor = OemBatteryGuide.forDevice(app)?.intent
         if (vendor == null || !launch { activity.startActivity(vendor) }) {

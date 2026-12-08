@@ -281,19 +281,19 @@ class Routes(private val d: Daemon, private val server: ApiServer) {
             }
         }
         u.destination?.let {
-            if (it.isNotEmpty() && !java.nio.file.Path.of(it).isAbsolute) {
+            if (it.isNotEmpty() && !java.nio.file.Paths.get(it).isAbsolute) {
                 throw ApiProblem(HttpStatusCode.BadRequest, "Bad folder", "the receive folder must be an absolute path, or empty for the default",
                     ApiServer.TYPE + "bad-request")
             }
         }
-        var text = java.nio.file.Files.readString(file)
+        var text = String(java.nio.file.Files.readAllBytes(file), Charsets.UTF_8) // readString is not in Android 26
         u.name?.let { text = ConfigEdit.set(text, "node", "display_name", it.trim()) }
         u.autoAccept?.let { text = ConfigEdit.set(text, "plugins.${FilesPlugin.ID}", "auto_accept", it) }
         u.destination?.let { text = ConfigEdit.set(text, "plugins.${FilesPlugin.ID}", "destination", it) }
         u.mdns?.let { text = ConfigEdit.set(text, "discovery", "mdns", it) }
         Config.parse(text) // never write a file the next start cannot read
         val tmp = file.resolveSibling("config.toml.tmp")
-        java.nio.file.Files.writeString(tmp, text)
+        java.nio.file.Files.write(tmp, text.toByteArray(Charsets.UTF_8))
         java.nio.file.Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
         return settings()
     }

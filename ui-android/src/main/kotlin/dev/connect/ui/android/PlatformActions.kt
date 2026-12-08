@@ -34,6 +34,12 @@ interface PlatformActions {
 
     /** Open a received or sent file in the app the system picks. */
     fun open(location: String) {}
+
+    /** True while this phone's CONNECT control (Accessibility) service is on: paired devices can then drive it. */
+    fun controlReady(): Boolean = false
+
+    /** Opens the system screen where the owner turns CONNECT control on. */
+    fun openControlSettings() {}
 }
 
 enum class ServiceStatus { STOPPED, STARTING, RUNNING, PAUSED, FAILED }

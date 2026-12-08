@@ -20,7 +20,7 @@ val APPS_MATRIX = listOf(
     AppsRow("Receive files", "✓", "◐", "✓"),
     AppsRow("Transfer Island", "✓", "◐", "◐"),
     AppsRow("Control a PC (mouse, keys)", "—", "◐", "✓"),
-    AppsRow("Control a phone", "○", "○", "○"),
+    AppsRow("Control a phone (cursor, keys)", "◐", "◐", "◐"),
     AppsRow("Screen mirror", "○", "○", "○"),
     AppsRow("Clipboard", "○", "○", "○"),
     AppsRow("Gamepad", "○", "○", "○"),

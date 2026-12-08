@@ -16,8 +16,8 @@ Legend: **✓** works today (verified on hardware 2026-12-08) · **◐** built, 
 | Transfer Island | ✓ | ◐ | ◐ | — |
 | Clipboard sync | ○ Phase 2 | ○ Phase 2 | ○ Phase 2 | Shizuku for background read on Android |
 | Control a PC (mouse, keyboard) | — target | ○ Phase 2 (phone as trackpad) | ○ Phase 2 | `input.inject` on the PC |
-| Control a phone from a PC | ○ Phase 2 (edge crossing) | — target | — target | Shizuku on the target |
-| Control a phone from a phone | — | ○ Phase 5 (mirror + touch) | ○ Phase 5 | screen capture consent + Shizuku |
+| Control a phone from a PC | ◐ pad window (mouse + keys); edge crossing later | — target | — target | CONNECT control (Accessibility) on the target; Shizuku later |
+| Control a phone from a phone | — | ◐ cursor + keys now; Phase 5 mirror + touch | ◐ same | CONNECT control on the target; screen capture consent for mirroring |
 | Screen mirror | ○ Phase 5 viewer | ○ Phase 5 source + viewer | ○ Phase 5 | MediaProjection consent per session |
 | Gamepad: controller on target | — | ○ later | ○ later | — |
 | Gamepad: physical pad passthrough | ○ later (ViGEmBus) | ○ later | ○ later | ViGEmBus on a PC target |

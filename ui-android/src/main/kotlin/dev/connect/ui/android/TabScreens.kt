@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import dev.connect.api.model.DeviceView
 import dev.connect.api.model.StateSnapshot
+import dev.connect.ui.tokens.ActionPill
 import dev.connect.ui.tokens.AppsMatrix
 import dev.connect.ui.tokens.ConnectTokens
 import dev.connect.ui.tokens.DeviceChip
@@ -23,6 +26,7 @@ import dev.connect.ui.tokens.FileTileModel
 import dev.connect.ui.tokens.FilesGallery
 import dev.connect.ui.tokens.Glyphs
 import dev.connect.ui.tokens.GridTile
+import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -34,7 +38,7 @@ internal fun DeviceView.isPc() = platform.uppercase() in PC_PLATFORMS
 
 /** app-shell.md "Controls": pick a connected device first. */
 @Composable
-fun ControlsScreen(state: StateSnapshot, go: (Route) -> Unit) {
+fun ControlsScreen(state: StateSnapshot, platform: PlatformActions, go: (Route) -> Unit) {
     val online = state.devices.filter { it.paired && it.connected }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ConnectTokens.Space.m),
@@ -46,10 +50,33 @@ fun ControlsScreen(state: StateSnapshot, go: (Route) -> Unit) {
         }
         if (online.isEmpty()) Card { Body("No device is connected right now. Controls work over this Wi-Fi only.", secondary = true) }
         online.forEach { d -> DeviceChip(chipModel(d), expanded = true, onClick = { go(Route.ControlDevice(d.id)) }) }
+        AllowControlCard(platform)
     }
 }
 
-/** A PC offers MOUSE and KEYBOARD; a phone or tablet offers its screen (Phase 5). */
+/** The other direction: whether paired devices may drive this phone (app-shell.md "Controls → a phone"). */
+@Composable
+private fun AllowControlCard(platform: PlatformActions) {
+    val ready by produceState(platform.controlReady()) {
+        while (true) { value = platform.controlReady(); delay(READY_POLL_MILLIS) }
+    }
+    Card {
+        Title(if (ready) "This phone can be controlled" else "Allow control of this phone")
+        Body(
+            if (ready) {
+                "Your paired devices can move a cursor here, tap, swipe, go Back or Home, and type into the focused field."
+            } else {
+                "Turn on CONNECT control in Accessibility settings so a paired PC or phone can drive this one with its mouse and keyboard."
+            },
+            secondary = true,
+        )
+        ActionPill(if (ready) "Accessibility settings" else "Turn on", onClick = platform::openControlSettings, glyph = Glyphs.CURSOR)
+    }
+}
+
+private const val READY_POLL_MILLIS = 1_000L
+
+/** Every device offers MOUSE and KEYBOARD; a phone shows a cursor (Accessibility). Its screen comes with Phase 5. */
 @Composable
 fun ControlDeviceScreen(id: String, state: StateSnapshot, go: (Route) -> Unit, back: () -> Unit) {
     val d = state.devices.firstOrNull { it.id == id }
@@ -64,13 +91,19 @@ fun ControlDeviceScreen(id: String, state: StateSnapshot, go: (Route) -> Unit, b
                 GridTile(Glyphs.CURSOR, "Mouse", "Trackpad", Modifier.weight(1f), onClick = { go(Route.Trackpad(id)) })
                 GridTile(Glyphs.KEYBOARD, "Keys", "Keyboard", Modifier.weight(1f), onClick = { go(Route.Keys(id)) })
             }
-            else -> Card {
-                Title("Screen control")
-                Body(
-                    "Seeing and touching ${d.name}'s screen needs screen mirroring (roadmap Phase 5), which is not built yet. " +
-                        "It is next after mouse and keyboard; see Apps for what works today.",
-                    secondary = true,
-                )
+            else -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(ConnectTokens.Space.m)) {
+                    GridTile(Glyphs.CURSOR, "Mouse", "Cursor", Modifier.weight(1f), onClick = { go(Route.Trackpad(id)) })
+                    GridTile(Glyphs.KEYBOARD, "Keys", "Keyboard", Modifier.weight(1f), onClick = { go(Route.Keys(id)) })
+                }
+                Card {
+                    Body(
+                        "${d.name} shows a cursor while you drive it. Tap clicks, a held drag swipes, right-click is Back. " +
+                            "It needs CONNECT control turned on there: Controls → Allow control of this phone. " +
+                            "Seeing its screen from here (mirroring) is not built yet.",
+                        secondary = true,
+                    )
+                }
             }
         }
     }

@@ -10,6 +10,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import dev.connect.api.client.ConnectClient
 import dev.connect.api.model.AuditView
+import dev.connect.api.model.DeviceView
 import dev.connect.api.model.StateSnapshot
 import dev.connect.ui.desktop.island.chip
 import dev.connect.ui.desktop.video.LibVlc
@@ -33,17 +34,20 @@ private const val AUDIT_SHOWN = 50
 /** What the window shows: one of the four shared destinations, or the PC's own Settings and Admin. */
 enum class AppPage { HOME, CONTROLS, APPS, FILES, SETTINGS, ADMIN }
 
+/** The PC window's side windows: a video, or a device to drive. */
+internal class Openers(val video: (String) -> Unit, val drive: (DeviceView) -> Unit)
+
 /** One destination's content (app-shell.md "The PC window"). */
 @Composable
-internal fun PageContent(page: AppPage, state: StateSnapshot, data: AppData, actions: Actions, notice: String?, play: (String) -> Unit) {
+internal fun PageContent(page: AppPage, state: StateSnapshot, data: AppData, actions: Actions, notice: String?, open: Openers) {
     when (page) {
-        AppPage.FILES -> FilesPage(state, notice, play)
+        AppPage.FILES -> FilesPage(state, notice, open.video)
         AppPage.HOME -> Page("Home", state.node.name) {
             notice?.let { Body(it, alert = it.contains("FAILED") || it.contains("COULDN'T")) }
             state.pairings.forEach { PendingPairing(it, actions) }
             DevicesSection(state, actions)
         }
-        AppPage.CONTROLS -> ControlsPage(state)
+        AppPage.CONTROLS -> ControlsPage(state, open.drive)
         AppPage.APPS -> Page("Apps", "What works where") { Card { AppsMatrix() } }
         AppPage.SETTINGS -> Page("Settings", state.node.name) {
             notice?.let { Body(it, alert = it.contains("FAILED") || it.contains("COULDN'T")) }
@@ -73,18 +77,21 @@ private fun FilesPage(state: StateSnapshot, notice: String?, play: (String) -> U
 }
 
 @Composable
-private fun ControlsPage(state: StateSnapshot) {
+private fun ControlsPage(state: StateSnapshot, drive: (DeviceView) -> Unit) {
     val connected = state.devices.filter { it.paired && it.connected }
     Page("Controls", "Drive another device") {
-        Card {
-            Body(
-                "Controlling a phone from this PC's mouse and keyboard needs the phone to accept input, which arrives " +
-                    "with Shizuku (app-shell.md \"Controls\"). Until then, drive this PC from a phone: Controls → this PC.",
-                secondary = true,
-            )
-        }
-        connected.forEach { DeviceChip(it.chip(), expanded = true) }
         if (connected.isEmpty()) Body("No devices connected.", secondary = true)
+        connected.forEach { d ->
+            Card {
+                DeviceChip(d.chip(), expanded = true)
+                ActionPill("Use this PC's mouse and keyboard", { drive(d) }, glyph = Glyphs.CURSOR, compact = true)
+            }
+        }
+        Body(
+            "A phone shows a cursor and takes taps, swipes, Back, Home and typing once CONNECT control is on there " +
+                "(its Controls tab → Allow control of this phone). Seeing the phone's screen here comes with mirroring.",
+            secondary = true,
+        )
     }
 }
 
