@@ -27,6 +27,9 @@ import kotlinx.serialization.json.put
 
 @Serializable data class TextBody(val text: String)
 
+/** Target → source: whether input from this source is being applied. Sent on a change, and every few seconds while not. */
+@Serializable data class StatusBody(val ready: Boolean)
+
 /**
  * Remote mouse and keyboard (app-shell.md "Controls", input-edge-crossing.md message types).
  *
@@ -39,22 +42,44 @@ import kotlinx.serialization.json.put
  */
 class InputPlugin(private val injector: InputInjector?) : Plugin {
     override val decl = PluginDecl(id = ID, version = 1, sends = TYPES, receives = TYPES)
-    override val typeCaps = TYPES.associateWith { CAP }
+    override val typeCaps = TYPES.associateWith { if (it == STATUS) STATUS_CAP else CAP }
 
     private lateinit var ctx: PluginContext
     private val gate = InputGate()
+
+    /** Source side: what each target last said about applying our input. Absent = no word yet. */
+    private val peerReady = java.util.concurrent.ConcurrentHashMap<NodeId, Boolean>()
+    private val reported = java.util.concurrent.ConcurrentHashMap<NodeId, Pair<Boolean, Long>>()
+
+    /** Target side: tell [peer] on a change, and remind it every [STATUS_REPEAT_MILLIS] while input is not applied. */
+    private suspend fun report(peer: NodeId, ready: Boolean) {
+        val now = System.nanoTime() / NANOS_PER_MILLI
+        val last = reported[peer]
+        val unchanged = last != null && last.first == ready
+        val remindDue = last != null && !ready && now - last.second >= STATUS_REPEAT_MILLIS
+        if (unchanged && !remindDue) return
+        reported[peer] = ready to now
+        runCatching { ctx.send(peer, ctx.envelope(STATUS, STATUS_CAP, StreamClass.CONTROL, Wire.body(StatusBody(ready)), peer, null)) }
+    }
 
     /** The sending half, used by the local API's input stream. */
     val source = InputSource { to, type, cls, payload -> ctx.send(to, ctx.envelope(type, CAP, cls, payload, to, null)) }
 
     override suspend fun onStart(ctx: PluginContext) { this.ctx = ctx }
     override suspend fun onPeerUp(peer: PeerHandle) = Unit
-    override suspend fun onPeerDown(peer: NodeId, reason: DownReason) = release(peer)
+    override suspend fun onPeerDown(peer: NodeId, reason: DownReason) {
+        release(peer)
+        reported.remove(peer)
+        peerReady.remove(peer)
+    }
     override suspend fun onCapsChanged(peer: PeerHandle) { if (CAP !in peer.caps) release(peer.id) }
     override suspend fun onStop() = gate.peers().forEach { release(it) }
 
     override suspend fun handle(peer: PeerHandle, env: Envelope) {
-        val inj = injector ?: return
+        if (env.type == STATUS) { peerReady[peer.id] = Wire.read<StatusBody>(env.payload).ready; return }
+        val inj = injector?.takeIf { it.ready }
+        report(peer.id, inj != null)
+        if (inj == null) return
         when (env.type) {
             MOVE -> Wire.read<MoveBody>(env.payload).let { if (gate.freshMove(peer.id, it.seq)) inj.move(it.dx, it.dy) }
             SCROLL -> Wire.read<ScrollBody>(env.payload).let { if (gate.freshScroll(peer.id, it.seq)) inj.scroll(it.dx, it.dy) }
@@ -70,7 +95,8 @@ class InputPlugin(private val injector: InputInjector?) : Plugin {
     }
 
     override fun state(): JsonElement = buildJsonObject {
-        put("target", injector != null); put("applied", gate.applied); put("dropped", gate.dropped)
+        put("target", injector?.ready == true); put("applied", gate.applied); put("dropped", gate.dropped)
+        put("peers", buildJsonObject { peerReady.forEach { (id, ok) -> put(id, ok) } })
     }
 
     override suspend fun command(name: String, args: JsonObject): JsonElement? = when (name) {
@@ -86,7 +112,13 @@ class InputPlugin(private val injector: InputInjector?) : Plugin {
         const val BUTTON = "input.button"
         const val KEY = "input.key"
         const val TEXT = "input.text"
-        val TYPES = listOf(MOVE, SCROLL, BUTTON, KEY, TEXT)
+        const val STATUS = "input.status"
+
+        /** A status report drives nothing: it rides the low-risk read cap every paired pair holds both ways. */
+        const val STATUS_CAP = "fleet.read"
+        val TYPES = listOf(MOVE, SCROLL, BUTTON, KEY, TEXT, STATUS)
+        private const val STATUS_REPEAT_MILLIS = 3_000L
+        private const val NANOS_PER_MILLI = 1_000_000L
         internal const val BUTTON_BASE = 0x1000
         internal const val MAX_TEXT = 4096
     }

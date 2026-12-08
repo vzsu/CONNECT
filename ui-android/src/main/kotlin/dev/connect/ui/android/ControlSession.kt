@@ -35,6 +35,7 @@ import dev.connect.ui.tokens.ConnectTheme
 import dev.connect.ui.tokens.ConnectTokens
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val GAIN = 1.6f // dp of finger travel → px of cursor; Windows acceleration adds the rest
@@ -67,35 +68,73 @@ internal class InputAccumulator {
 
 /** Opens the pipe for the screen's lifetime; flushes motion every frame and forwards discrete events in order. */
 @Composable
-internal fun rememberControlSession(id: String, controller: ConnectController): Pair<InputAccumulator, Channel<suspend InputPipe.() -> Unit>> {
-    val acc = remember(id) { InputAccumulator() }
-    val events = remember(id) { Channel<suspend InputPipe.() -> Unit>(Channel.UNLIMITED) }
+internal fun rememberControlSession(id: String, controller: ConnectController): ControlSession {
+    val session = remember(id) { ControlSession(InputAccumulator(), Channel(Channel.UNLIMITED)) }
     LaunchedEffect(id) {
-        controller.input(id) {
-            val pipe = this
-            coroutineScope {
-                launch { for (e in events) pipe.e() }
-                while (true) {
-                    withFrameNanos { }
-                    val d = acc.drain()
-                    if (d.moved) pipe.move(d.dx, d.dy)
-                    if (d.scrolled) pipe.scroll(d.sx, d.sy)
+        // Reconnects for as long as the screen is open: a daemon still starting, a Wi-Fi blip or a restarted service
+        // must never leave a dead trackpad behind.
+        var wait = RETRY_FIRST_MILLIS
+        while (true) {
+            controller.input(id) {
+                val pipe = this
+                session.live = true
+                wait = RETRY_FIRST_MILLIS
+                session.acc.drain() // motion made while disconnected is stale: drop it, don't jump
+                coroutineScope {
+                    launch { for (e in session.events) pipe.e() }
+                    while (true) {
+                        withFrameNanos { }
+                        val d = session.acc.drain()
+                        if (d.moved) pipe.move(d.dx, d.dy)
+                        if (d.scrolled) pipe.scroll(d.sx, d.sy)
+                    }
                 }
             }
+            session.live = false
+            delay(wait)
+            wait = (wait * 2).coerceAtMost(RETRY_MAX_MILLIS)
         }
     }
-    return acc to events
+    LaunchedEffect(id) {
+        while (true) { session.targetReady = controller.inputReady(id); delay(STATUS_POLL_MILLIS) }
+    }
+    return session
 }
+
+/** A live Controls session: where gestures go, and what the header shows about the link. */
+internal class ControlSession(val acc: InputAccumulator, val events: Channel<suspend InputPipe.() -> Unit>) {
+    var live by mutableStateOf(false)
+    var targetReady by mutableStateOf<Boolean?>(null)
+}
+
+private const val RETRY_FIRST_MILLIS = 300L
+private const val RETRY_MAX_MILLIS = 3_000L
+private const val STATUS_POLL_MILLIS = 1_000L
 
 /** The header every Controls session shares: back, the device, and its live round trip. */
 @Composable
-internal fun SessionHeader(id: String, state: StateSnapshot, back: () -> Unit) {
+internal fun SessionHeader(id: String, state: StateSnapshot, session: ControlSession, back: () -> Unit) {
     val d = state.devices.firstOrNull { it.id == id }
     Row(Modifier.fillMaxWidth().padding(horizontal = ConnectTokens.Space.m), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { BackRow(d?.name ?: "Device", back) }
         val rtt = d?.rttMicros ?: 0
-        if (rtt > 0) Mono(Format.micros(rtt), Modifier.padding(start = ConnectTokens.Space.s))
-        if (rtt > NFR1_MICROS) Body(" slow", alert = true)
+        when {
+            !session.live || d?.connected != true -> Body("Reconnecting…", alert = true)
+            else -> {
+                if (rtt > 0) Mono(Format.micros(rtt), Modifier.padding(start = ConnectTokens.Space.s))
+                if (rtt > NFR1_MICROS) Body(" slow", alert = true)
+            }
+        }
+    }
+    if (session.targetReady == false) {
+        Box(Modifier.padding(horizontal = ConnectTokens.Space.m)) {
+            Card(alert = true) {
+                Body(
+                    "${d?.name ?: "That device"} isn't applying your input: CONNECT control is off there. " +
+                        "On it, open Controls → Allow control of this phone → Turn on.",
+                )
+            }
+        }
     }
 }
 
@@ -105,11 +144,13 @@ internal fun SessionHeader(id: String, state: StateSnapshot, back: () -> Unit) {
  */
 @Composable
 fun TrackpadScreen(id: String, state: StateSnapshot, controller: ConnectController, back: () -> Unit) {
-    val (acc, events) = rememberControlSession(id, controller)
+    val session = rememberControlSession(id, controller)
+    val acc = session.acc
+    val events = session.events
     val density = LocalDensity.current.density
     val slop = LocalViewConfiguration.current.touchSlop
     Column(Modifier.fillMaxSize()) {
-        SessionHeader(id, state, back)
+        SessionHeader(id, state, session, back)
         Box(
             Modifier.weight(1f).fillMaxWidth().padding(ConnectTokens.Space.m)
                 .clip(RoundedCornerShape(ConnectTokens.Radius.card)).background(ConnectTheme.palette.surface)

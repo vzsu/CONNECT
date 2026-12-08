@@ -56,7 +56,7 @@ internal val BUSY = setOf("ACTIVE", "OFFERED")
 internal const val CURSOR_POLL_MILLIS = 30L
 internal const val FLEET_POLL_MILLIS = 1_000L
 internal const val BACKOFF_MAX_MILLIS = 5_000L
-internal const val FULLSCREEN_POLL_EVERY = 30 // cursor ticks, ~1 s
+internal const val TOPMOST_CHECK_EVERY = 30 // cursor ticks, ~1 s
 internal const val TRANSFERS_SHOWN = 3
 internal const val BYTES_PER_MB = 1e6
 internal const val PERCENT = 100
@@ -86,7 +86,6 @@ private fun islandApp(args: Array<String>) = application {
     appPage?.let { AppWindow(it, onClose = { appPage = null }) }
     val controller = remember { IslandController() }
     var islandState by remember { mutableStateOf(IslandState.STUB) }
-    var fullscreen by remember { mutableStateOf(false) }
 
     val live = rememberLiveFleet()
     val fleet by live.fleet
@@ -109,10 +108,9 @@ private fun islandApp(args: Array<String>) = application {
         title = "CONNECT Island",
         undecorated = true, // FR-7.6: no title bar, no system buttons
         transparent = true,
-        alwaysOnTop = true, // set once; never re-asserted in a loop
+        alwaysOnTop = true, // and Win32Island.keepOnTop when something covers it (owner decision 2026-12-08)
         resizable = false,
         focusable = false, // never steals keystrokes
-        visible = !fullscreen,
     ) {
         val win = remember { Win32Island(window) }
         LaunchedEffect(Unit) {
@@ -132,7 +130,6 @@ private fun islandApp(args: Array<String>) = application {
                     )
                     islandState = controller.state(fleet.transfers.any { it.state in BUSY }, now)
                 },
-                onFullscreen = { fullscreen = it },
             )
         }
         val extras = rememberIslandExtras(window, controller, live) { appPage = AppPage.SETTINGS }
@@ -180,7 +177,6 @@ internal suspend fun trackCursor(
     win: Win32Island,
     state: () -> IslandState,
     onTick: (inside: Boolean, nowMillis: Long) -> Unit,
-    onFullscreen: (Boolean) -> Unit,
 ) {
     var tick = 0
     var screen: Rectangle? = null
@@ -203,7 +199,7 @@ internal suspend fun trackCursor(
             win.setClickThrough(!inside)
             onTick(inside, System.currentTimeMillis())
         }
-        if (tick++ % FULLSCREEN_POLL_EVERY == 0) onFullscreen(Win32Island.fullscreenAppRunning())
+        if (tick++ % TOPMOST_CHECK_EVERY == 0 && win.keepOnTop()) debug("raised above a covering window")
         delay(CURSOR_POLL_MILLIS)
     }
 }

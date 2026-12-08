@@ -25,6 +25,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
 import dev.connect.api.client.ConnectClient
+import dev.connect.api.client.InputPipe
 import dev.connect.ui.desktop.app.Body
 import dev.connect.ui.desktop.app.Card
 import dev.connect.ui.desktop.app.Label
@@ -35,11 +36,38 @@ import dev.connect.ui.tokens.DotGlyph
 import dev.connect.ui.tokens.Glyphs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 
 private const val HEIGHT_RATIO = 0.6f
+private const val RETRY_MILLIS = 1_000L
+
+private fun offNotice(name: String) = "$name isn't applying input: turn on CONNECT control there (Controls → Allow control of this phone)."
+
+private const val STATUS_POLL_MILLIS = 1_000L
+
+private suspend fun InputPipe.pump(events: Channel<PadEvent>) {
+    for (e in events) {
+        when (e) {
+            is PadEvent.Move -> move(e.dx, e.dy)
+            is PadEvent.Scroll -> scroll(e.dx, e.dy)
+            is PadEvent.Button -> button(e.button, e.down)
+            is PadEvent.Key -> key(e.hid, e.down)
+            is PadEvent.Text -> text(e.text)
+        }
+    }
+}
+
+/** What [deviceId] last said about applying this PC's input (`input` plugin stats); null = no word yet. */
+private suspend fun ConnectClient.inputPeerReady(deviceId: String): Boolean? {
+    val stats = pluginCommand("input", "stats") as? JsonObject
+    return ((stats?.get("peers") as? JsonObject)?.get(deviceId) as? JsonPrimitive)?.booleanOrNull
+}
 
 /**
  * app-shell.md "Controls → from the PC": this PC's own mouse and keyboard drive a paired device. Click the pad to
@@ -55,22 +83,24 @@ fun ControlPadWindow(deviceId: String, deviceName: String, onClose: () -> Unit) 
     val events = remember { Channel<PadEvent>(Channel.UNLIMITED) }
     var problem by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(deviceId) {
-        problem = withContext(Dispatchers.IO) {
-            runCatching {
-                ConnectClient.fromHome(ConnectClient.defaultHome()).use { c ->
-                    c.input(deviceId) {
-                        for (e in events) {
-                            when (e) {
-                                is PadEvent.Move -> move(e.dx, e.dy)
-                                is PadEvent.Scroll -> scroll(e.dx, e.dy)
-                                is PadEvent.Button -> button(e.button, e.down)
-                                is PadEvent.Key -> key(e.hid, e.down)
-                                is PadEvent.Text -> text(e.text)
-                            }
-                        }
-                    }
-                }
-            }.exceptionOrNull()?.let { "Lost the connection: ${it.message ?: it::class.simpleName}" }
+        withContext(Dispatchers.IO) {
+            // Reconnects until the window closes: a daemon restart or a dropped peer never leaves a dead pad.
+            while (true) {
+                val failed = runCatching {
+                    ConnectClient.fromHome(ConnectClient.defaultHome()).use { c -> c.input(deviceId) { problem = null; pump(events) } }
+                }.exceptionOrNull()
+                problem = "Reconnecting… ${failed?.message ?: ""}".trim()
+                delay(RETRY_MILLIS)
+            }
+        }
+    }
+    var targetReady by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(deviceId) {
+        withContext(Dispatchers.IO) {
+            while (true) {
+                targetReady = runCatching { ConnectClient.fromHome(ConnectClient.defaultHome()).use { it.inputPeerReady(deviceId) } }.getOrNull()
+                delay(STATUS_POLL_MILLIS)
+            }
         }
     }
     Window(onCloseRequest = onClose, state = state, title = "Drive $deviceName", undecorated = true) {
@@ -96,7 +126,11 @@ fun ControlPadWindow(deviceId: String, deviceName: String, onClose: () -> Unit) 
                         .clickable(role = Role.Button, onClickLabel = "Capture mouse and keyboard") { if (!captured) { capture.start(); captured = true } },
                     contentAlignment = Alignment.Center,
                 ) {
-                    PadCard(deviceName, captured, problem)
+                    PadCard(
+                        deviceName,
+                        captured,
+                        problem ?: offNotice(deviceName).takeIf { targetReady == false },
+                    )
                 }
             }
         }

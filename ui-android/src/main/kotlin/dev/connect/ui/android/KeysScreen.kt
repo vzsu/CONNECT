@@ -55,7 +55,8 @@ internal fun typedDiff(before: String, after: String): Pair<Int, String> {
  */
 @Composable
 fun KeysScreen(id: String, state: StateSnapshot, controller: ConnectController, back: () -> Unit) {
-    val (_, events) = rememberControlSession(id, controller)
+    val session = rememberControlSession(id, controller)
+    val events = session.events
     var field by remember { mutableStateOf("") }
     val held = remember { mutableStateOf(setOf<Int>()) }
     val focus = remember { FocusRequester() }
@@ -69,7 +70,7 @@ fun KeysScreen(id: String, state: StateSnapshot, controller: ConnectController, 
     }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(ConnectTokens.Space.m)) {
-        SessionHeader(id, state, back)
+        SessionHeader(id, state, session, back)
         Column(Modifier.padding(horizontal = ConnectTokens.Space.m), verticalArrangement = Arrangement.spacedBy(ConnectTokens.Space.s)) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(ConnectTokens.Space.xs)) {
                 ActionPill("Esc", { tap(Hid.ESCAPE) }, compact = true)

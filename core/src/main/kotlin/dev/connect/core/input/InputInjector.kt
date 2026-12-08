@@ -16,6 +16,9 @@ interface InputInjector {
     /** Unicode text from a soft keyboard, typed as characters (no layout mapping). */
     fun text(s: String)
 
+    /** False while the platform can't apply input (Android: CONNECT control is off). The source is told. */
+    val ready: Boolean get() = true
+
     companion object {
         const val LEFT = 0
         const val RIGHT = 1

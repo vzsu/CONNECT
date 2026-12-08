@@ -23,6 +23,8 @@ class AccessibilityInjector : InputInjector {
 
     private val svc get() = ControlService.current
 
+    override val ready: Boolean get() = ControlService.current != null
+
     /** PC mice report device-independent px; a phone screen is ~2–3× denser, so scale up to feel the same. */
     private fun gain(s: ControlService) = (s.resources.displayMetrics.density / PC_DENSITY).coerceAtLeast(1f)
 

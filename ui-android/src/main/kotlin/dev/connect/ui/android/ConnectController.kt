@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.longOrNull
 import java.nio.file.Path
 
@@ -119,18 +120,25 @@ class ConnectController(private val home: () -> Path, private val scope: Corouti
 
     /**
      * A Controls session (app-shell.md): the input pipe to [deviceId], open while [block] runs. Failures become a
-     * one-line message; the daemon releases anything left held down when the pipe closes.
+     * false return; the caller retries. The daemon releases anything left held down when the pipe closes.
      */
-    suspend fun input(deviceId: String, block: suspend dev.connect.api.client.InputPipe.() -> Unit) {
-        val c = client ?: run { _messages.tryEmit("CONNECT isn't running"); return }
-        try {
+    suspend fun input(deviceId: String, block: suspend dev.connect.api.client.InputPipe.() -> Unit): Boolean {
+        val c = client ?: return false
+        return try {
             c.input(deviceId, block)
+            true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            _messages.tryEmit("Control session ended: ${e.message ?: e::class.simpleName}")
+            false
         }
     }
+
+    /** What [deviceId] last said about applying our input: false = its CONNECT control is off; null = no word yet. */
+    suspend fun inputReady(deviceId: String): Boolean? = runCatching {
+        val stats = client?.pluginCommand("input", "stats") as? JsonObject
+        ((stats?.get("peers") as? JsonObject)?.get(deviceId) as? JsonPrimitive)?.booleanOrNull
+    }.getOrNull()
 
     /** Run an API call; failures become a one-line message, success triggers a refresh. */
     fun act(key: String, label: String, block: suspend ConnectClient.() -> Unit) {
