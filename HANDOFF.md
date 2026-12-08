@@ -153,6 +153,15 @@ utilisation 69–84 %, p95 queue 2.5–66 ms, all within thresholds.
     needed for NFR-1/2 on Windows, costs some idle power. Measure on battery as part of NFR-8.
 14. Node consumes REALTIME + CONTROL on one dedicated max-priority thread (`connect-priority-<name>`). A plugin
     `handle()` that blocks on that path now blocks the lane, as it did before on the pool. Keep handlers short.
+15. **The Island (Phase 3) was started before Phases 0–2 met their exit criteria**, on the owner's explicit request
+    (2026-12-08: "first i want that notch in my laptop screen"). `ui-desktop/` has all four states, device dots,
+    live transfer progress, `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW` (verified: exstyle `0x8000080`), click-through
+    outside the capsule, follow-the-cursor monitor placement and fullscreen hiding, through `api-client` only.
+    Not done from `island-window.md`: drag-and-drop onto the Island, a "start the daemon" action (it says how
+    instead), Esc/click-outside (it collapses after 2 s away, since the Island never takes focus), `WM_DPICHANGED`
+    relayout, and the mixed-DPI / multi-monitor / z-order tests (one 1536×864 screen only). Run
+    `./gradlew :ui-desktop:createDistributable`, then `ui-desktop/build/compose/binaries/main/app/ui-desktop/ui-desktop.exe`
+    (`CONNECT_HOME` picks the daemon).
 
 ## Hardware exit criteria — needs a real Windows PC + Android phone on one Wi-Fi
 
@@ -161,8 +170,13 @@ Cannot be done in a container. Use the PR template's checklist and record number
 State on 2026-12-07: the owner's PC has adb 1.0.41 and scrcpy under `C:\Users\Chaitanya\agentShellEnv\`. The Redmi Pad
 answered on Wi-Fi at 192.168.31.94 with wireless-debugging ports open, but this PC's adb key is not paired with it
 (`adb connect` gives `offline`). Next step: on the tablet, Developer options → Wireless debugging → "Pair device with
-pairing code", then `adb pair <ip>:<port> <code>` and `adb connect <ip>:<connect-port>`. Nothing in the list below has
-been run yet. Results go to `docs/phase0-results.md` (latency) and `docs/test-results/<date>-hardware.md`.
+pairing code", then `adb pair <ip>:<port> <code>` and `adb connect <ip>:<connect-port>`.
+
+Update 2026-12-08: the Redmi Pad (now 192.168.31.135) is authorised over USB and on wireless adb (`adb tcpip 5555`).
+Done: `docs/phase0-results.md` and `docs/test-results/2026-12-08-hardware.md` — discovery, SAS pairing, transfers both
+ways incl. the share sheet, 1 GB with resume after a Wi-Fi drop, forced Doze, idle and loaded latency. Still open
+below: the Pixel 6a entirely, Redmi OEM onboarding, 2 h screen-off (a run was in progress), battery, iperf3,
+AP-isolation fallback, Keystore, 60 fps. From Git Bash, prefix adb with `MSYS_NO_PATHCONV=1`.
 
 - Phase 0 latency numbers: realtime p99 idle (NFR-1 ≤ 25 ms) and under bulk (NFR-2 ≤ 40 ms, ≤ 1.6× idle);
   bulk vs `iperf3`.
