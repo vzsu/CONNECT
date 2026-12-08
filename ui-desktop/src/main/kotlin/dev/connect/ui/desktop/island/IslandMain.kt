@@ -30,7 +30,11 @@ import dev.connect.api.client.ConnectClient
 import dev.connect.api.model.DeviceView
 import dev.connect.api.model.PairingView
 import dev.connect.api.model.TransferDto
-import dev.connect.ui.desktop.app.SettingsWindow
+import dev.connect.ui.desktop.app.AppPage
+import dev.connect.ui.desktop.app.AppWindow
+import dev.connect.ui.desktop.shell.ShellMenu
+import dev.connect.ui.desktop.shell.sendChoose
+import dev.connect.ui.desktop.shell.sendTo
 import dev.connect.ui.tokens.ConnectTheme
 import dev.connect.ui.tokens.ConnectTokens
 import dev.connect.ui.tokens.DeviceChip
@@ -60,15 +64,38 @@ internal const val NOTICE_MILLIS = 5_000L
 internal const val CELEBRATE_MILLIS = 3_500L
 internal const val NEARBY_SHOWN = 2
 
-fun main(args: Array<String>) = application {
-    var settingsOpen by remember { mutableStateOf("--settings" in args) }
-    if (settingsOpen) SettingsWindow(onClose = { settingsOpen = false })
+private fun startPage(args: Array<String>): AppPage? = when {
+    "--settings" in args -> AppPage.SETTINGS
+    "--app" in args -> AppPage.FILES
+    else -> null
+}
+
+fun main(args: Array<String>) {
+    // Launch modes from Explorer's CONNECT menu (shell/ShellMenu.kt): they send, or pick, and exit — never an Island.
+    args.valueAfter("--home")?.let { System.setProperty("connect.home", it) }
+    args.valueAfter("--send-to")?.let { id -> args.lastOrNull()?.let { return sendTo(id, it) } }
+    if ("--send" in args) args.lastOrNull()?.let { return sendChoose(it) }
+    islandApp(args)
+}
+
+private fun Array<String>.valueAfter(flag: String): String? = indexOf(flag).takeIf { it >= 0 && it + 1 < size }?.let { this[it + 1] }
+
+private fun islandApp(args: Array<String>) = application {
+    // app-shell.md "The PC window": opens on Files; the Island's gear opens it on Settings.
+    var appPage by remember { mutableStateOf(startPage(args)) }
+    appPage?.let { AppWindow(it, onClose = { appPage = null }) }
     val controller = remember { IslandController() }
     var islandState by remember { mutableStateOf(IslandState.STUB) }
     var fullscreen by remember { mutableStateOf(false) }
 
     val live = rememberLiveFleet()
     val fleet by live.fleet
+    // Explorer's CONNECT menu names the two most likely devices; rewrite it when that pair changes.
+    val menuDevices = fleet.devices?.let(ShellMenu::pick) // null: daemon unknown, leave the menu as it is
+    LaunchedEffect(menuDevices) {
+        val devices = fleet.devices ?: return@LaunchedEffect
+        withContext(Dispatchers.IO) { ShellMenu.sync(devices, ConnectClient.defaultHome().toAbsolutePath().toString()) }
+    }
     val celebrate by live.celebrate
 
     val size = ConnectTokens.Size
@@ -108,7 +135,7 @@ fun main(args: Array<String>) = application {
                 onFullscreen = { fullscreen = it },
             )
         }
-        val extras = rememberIslandExtras(window, controller, live) { settingsOpen = true }
+        val extras = rememberIslandExtras(window, controller, live) { appPage = AppPage.SETTINGS }
         ConnectTheme { IslandContent(fleet, islandState, controller, extras) }
     }
 }

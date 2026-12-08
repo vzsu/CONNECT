@@ -102,8 +102,9 @@ class ConnectClient(val port: Int, private val token: String, private val host: 
             return ConnectClient(port, token)
         }
 
-        fun defaultHome(): Path =
-            System.getenv("CONNECT_HOME")?.let { java.nio.file.Paths.get(it) } ?: java.nio.file.Paths.get(System.getProperty("user.home"), ".connect")
+        /** `-Dconnect.home` (or a launcher's `--home`), then `CONNECT_HOME`, then `~/.connect`. */
+        fun defaultHome(): Path = (System.getProperty("connect.home") ?: System.getenv("CONNECT_HOME"))
+            ?.let { java.nio.file.Paths.get(it) } ?: java.nio.file.Paths.get(System.getProperty("user.home"), ".connect")
     }
 
     // ------------------------------------------------------------------------------------------ transport

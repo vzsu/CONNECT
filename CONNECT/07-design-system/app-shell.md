@@ -113,6 +113,25 @@ Controls
   folder. Thumbnails are generated on the device that holds the file, at `Size.tile` × density, and cached; nothing
   crosses the network to draw the gallery.
 
+## Send from Explorer (PC)
+
+Right-clicking any file shows a **CONNECT** submenu with three entries:
+
+1. **Send to ‹device›**: the first of the two most likely devices.
+2. **Send to ‹device›**: the second one.
+3. **Choose device…**: below a separator, it opens a small borderless picker listing every paired device.
+
+The two named devices are the paired ones, with connected devices first and then sorted by name. The Island
+rewrites the entries under `HKCU\Software\Classes\*\shell\CONNECT` whenever that pair changes, so no admin rights
+and no installer are needed.
+
+- A named entry sends with no window, and the Island shows the progress. If the send fails, the picker opens with
+  the reason.
+- Explorer starts one process per selected file. The processes spool their paths, and the first one to take the lock
+  sends the whole selection (or opens one picker).
+- On Windows 11 these classic entries sit under "Show more options". Putting them in the compact menu needs a packaged
+  app with an `IExplorerCommand` handler, which is later work.
+
 ## Latency budget for input (how it stays real-time)
 
 - Pointer moves go on the UDP realtime path (`ADR-004`), **latest-wins**: the sender coalesces deltas into one

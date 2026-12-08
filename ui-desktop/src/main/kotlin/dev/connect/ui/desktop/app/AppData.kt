@@ -8,6 +8,8 @@ import androidx.compose.runtime.remember
 import dev.connect.api.client.ConnectClient
 import dev.connect.api.model.SettingsView
 import dev.connect.api.model.StateSnapshot
+import dev.connect.ui.desktop.island.api
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -38,4 +40,10 @@ internal fun rememberAppData(): State<AppData> {
         }
     }
     return data
+}
+
+/** Daemon calls from the window: each one reports a failure, or [done] on success, in the notice line. */
+internal class Actions(private val scope: CoroutineScope, private val report: (String) -> Unit) {
+    fun run(failure: String, done: String? = null, block: suspend (ConnectClient) -> Unit) =
+        scope.api(failure, report) { block(it); done?.let(report) }
 }

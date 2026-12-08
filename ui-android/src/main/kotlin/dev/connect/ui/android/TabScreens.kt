@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import dev.connect.api.model.DeviceView
 import dev.connect.api.model.StateSnapshot
+import dev.connect.ui.tokens.AppsMatrix
 import dev.connect.ui.tokens.ConnectTokens
 import dev.connect.ui.tokens.DeviceChip
 import dev.connect.ui.tokens.FileTileModel
@@ -75,23 +76,6 @@ fun ControlDeviceScreen(id: String, state: StateSnapshot, go: (Route) -> Unit, b
     }
 }
 
-private data class AppRow(val feature: String, val pc: String, val phone: String, val tablet: String)
-
-/** apps-matrix.md, rendered. ✓ works · ◐ built, unverified · ○ planned · — n/a. */
-private val APPS = listOf(
-    AppRow("Pairing", "✓", "✓", "✓"),
-    AppRow("Send files", "✓", "✓", "✓"),
-    AppRow("Receive files", "✓", "◐", "✓"),
-    AppRow("Transfer Island", "✓", "◐", "◐"),
-    AppRow("Control a PC", "—", "◐", "◐"),
-    AppRow("Control a phone", "○", "○", "○"),
-    AppRow("Screen mirror", "○", "○", "○"),
-    AppRow("Clipboard", "○", "○", "○"),
-    AppRow("Gamepad", "○", "○", "○"),
-    AppRow("Notifications", "○", "○", "○"),
-    AppRow("Ring device", "✓", "✓", "✓"),
-)
-
 @Composable
 fun AppsScreen() {
     Column(
@@ -102,21 +86,7 @@ fun AppsScreen() {
             Label("Apps")
             Title("What works where")
         }
-        Card {
-            Row(Modifier.fillMaxWidth()) {
-                Label("Feature", Modifier.weight(1f))
-                listOf("PC", "Phone", "Tablet").forEach { Label(it, Modifier.width(ConnectTokens.Size.control + ConnectTokens.Space.m)) }
-            }
-            APPS.forEach { a ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Body(a.feature, Modifier.weight(1f))
-                    listOf(a.pc, a.phone, a.tablet).forEach {
-                        Mono(it, Modifier.width(ConnectTokens.Size.control + ConnectTokens.Space.m), align = TextAlign.Start)
-                    }
-                }
-            }
-        }
-        Body("✓ works   ◐ built, not yet verified   ○ planned   — not applicable", secondary = true)
+        Card { AppsMatrix() }
     }
 }
 

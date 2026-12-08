@@ -38,71 +38,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import javax.swing.JFileChooser
 
-private const val HEIGHT_RATIO = 1.25f
-private const val NOTICE_MILLIS = 6_000L
-
-/** Daemon calls from the window: each one reports a failure, or [done] on success, in the notice line. */
-internal class Actions(private val scope: CoroutineScope, private val report: (String) -> Unit) {
-    fun run(failure: String, done: String? = null, block: suspend (ConnectClient) -> Unit) =
-        scope.api(failure, report) { block(it); done?.let(report) }
-}
-
-/**
- * The CONNECT window: devices, pairing, capabilities and this PC's settings. Opened from the Island's gear; closing it
- * leaves the Island and the daemon running.
- */
 @Composable
-fun SettingsWindow(onClose: () -> Unit) {
-    val state = rememberWindowState(
-        size = DpSize(ConnectTokens.Size.contentMax, ConnectTokens.Size.contentMax * HEIGHT_RATIO),
-        position = WindowPosition(Alignment.Center),
-    )
-    Window(onCloseRequest = onClose, state = state, title = "CONNECT") {
-        LaunchedEffect(Unit) { window.toFront(); window.requestFocus() }
-        ConnectTheme { SettingsContent() }
-    }
-}
-
-@Composable
-private fun SettingsContent() {
-    val data by rememberAppData()
-    var notice by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(notice) { if (notice != null) { delay(NOTICE_MILLIS); notice = null } }
-    val actions = Actions(rememberCoroutineScope()) { notice = it }
-    Box(Modifier.fillMaxSize().background(ConnectTheme.palette.ink), contentAlignment = Alignment.TopCenter) {
-        Column(
-            Modifier.widthIn(max = ConnectTokens.Size.contentMax).fillMaxWidth()
-                .verticalScroll(rememberScrollState()).padding(ConnectTokens.Space.l),
-            verticalArrangement = Arrangement.spacedBy(ConnectTokens.Space.l),
-        ) {
-            val snapshot = data.state
-            Header(snapshot?.node, data.down.takeIf { snapshot == null })
-            notice?.let { Body(it, alert = it.contains("FAILED") || it.contains("COULDN'T")) }
-            if (snapshot == null) {
-                Card(alert = true) { Body("The daemon isn't running. Start connectd; this window reconnects by itself.") }
-                return@Column
-            }
-            snapshot.pairings.forEach { PendingPairing(it, actions) }
-            DevicesSection(snapshot, actions)
-            data.settings?.let { SettingsSections(snapshot.node, it, actions) }
-            AboutSection(snapshot.node)
-        }
-    }
-}
-
-@Composable
-private fun Header(node: NodeInfo?, down: String?) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ConnectTokens.Space.m)) {
-        DotGlyph(Glyphs.LAPTOP, dotSize = ConnectTokens.Size.glyphDotLarge)
-        Column {
-            Title(node?.name ?: "CONNECT")
-            Label(if (node == null) "Daemon unreachable · ${down ?: "starting"}" else "CONNECT · ${if (node.admin) "admin" else "member"} · ${node.version}")
-        }
-    }
-}
-
-@Composable
-private fun SettingsSections(node: NodeInfo, s: SettingsView, actions: Actions) {
+internal fun SettingsSections(node: NodeInfo, s: SettingsView, actions: Actions) {
     if (s.restartNeeded) {
         Card(alert = true) { Body("Saved to config.toml. Restart connectd to use the new name, folder and discovery settings.") }
     }
@@ -157,7 +94,7 @@ private fun SettingsSections(node: NodeInfo, s: SettingsView, actions: Actions) 
 }
 
 @Composable
-private fun AboutSection(node: NodeInfo) {
+internal fun AboutSection(node: NodeInfo) {
     Section("About") {
         Card {
             KeyValue("Device id", node.id, mono = true)
