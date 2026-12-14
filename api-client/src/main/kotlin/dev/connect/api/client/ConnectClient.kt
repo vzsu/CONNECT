@@ -17,6 +17,8 @@ import dev.connect.api.model.GrantRequest
 import dev.connect.api.model.GrantView
 import dev.connect.api.model.HealthView
 import dev.connect.api.model.LatencyView
+import dev.connect.api.model.MediaArt
+import dev.connect.api.model.MediaView
 import dev.connect.api.model.NodeInfo
 import dev.connect.api.model.PairRequest
 import dev.connect.api.model.PairingView
@@ -51,11 +53,17 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.io.Closeable
 import java.net.ConnectException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Base64
 
 /** The daemon answered with an RFC 7807 problem. */
 class ApiException(val problem: Problem) : Exception("${problem.title}${problem.detail?.let { ": $it" } ?: ""}")
@@ -195,6 +203,47 @@ class ConnectClient(val port: Int, private val token: String, private val host: 
     suspend fun latency(peer: String, count: Int = 20) =
         call(HttpMethod.Get, "/v1/stats/latency?peer=${seg(peer)}&count=$count", LatencyView.serializer())
     suspend fun audit(since: Long = 0, limit: Int = 100) = call(HttpMethod.Get, "/v1/audit?since=$since&limit=$limit", ListSerializer(AuditView.serializer()))
+
+    // ------------------------------------------------------------------------------------------ media
+
+    /** What plays everywhere this device may see — the same view `media.changed` events carry. */
+    suspend fun media(): MediaView = MediaView.of(state())
+
+    /**
+     * Play, pause, toggle, next, prev, seek ([positionMs]) or volume ([volume], 0..1) on [device]'s session — ours when
+     * [device] is null. False when the player refused; a [ApiException] (403) when we may not control that device.
+     */
+    suspend fun mediaControl(
+        action: String,
+        device: String? = null,
+        sessionId: String? = null,
+        positionMs: Long? = null,
+        volume: Float? = null,
+    ): Boolean {
+        val args = buildJsonObject {
+            put("action", action)
+            device?.let { put("device", it) }
+            sessionId?.let { put("sessionId", it) }
+            positionMs?.let { put("positionMs", it) }
+            volume?.let { put("volume", it) }
+        }
+        val r = pluginCommand(MediaView.PLUGIN, "control", args)
+        return (r as? JsonObject)?.get("ok")?.jsonPrimitive?.booleanOrNull == true
+    }
+
+    /** The artwork for [hash] once the daemon holds it (`artworkReady`); null otherwise. */
+    suspend fun mediaArt(hash: String): ByteArray? {
+        val r = pluginCommand(MediaView.PLUGIN, "art", buildJsonObject { put("hash", hash) })
+        if (r is JsonNull) return null
+        val art = ApiJson.json.decodeFromJsonElement(MediaArt.serializer(), r)
+        return runCatching { Base64.getDecoder().decode(art.data) }.getOrNull()
+    }
+
+    /** Admin only: [viewer] may (or may no longer) see what plays on [owner] — and, with [control], steer it. */
+    suspend fun mediaAccess(viewer: String, owner: String, read: Boolean, control: Boolean = read) {
+        if (read) grant(viewer, owner, MediaView.READ) else revoke(viewer, owner, MediaView.READ)
+        if (read && control) grant(viewer, owner, MediaView.CONTROL) else revoke(viewer, owner, MediaView.CONTROL)
+    }
 
     // ------------------------------------------------------------------------------------------ events
 

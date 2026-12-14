@@ -72,6 +72,8 @@ class PluginHost(
     private val typeToCapTable = HashMap<String, String>()
     private val receiverOf = HashMap<String, String>()
     private val senderOf = HashMap<String, String>()
+    /** Types checked as "the receiver holds the cap over the sender" ([Plugin.reportTypes]). */
+    private val reportTypes = HashSet<String>()
     private val seq = ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicLong>()
     private val sessionApprovals = ConcurrentHashMap.newKeySet<String>()
     private val opApprovals = ConcurrentHashMap<String, Long>()
@@ -95,9 +97,11 @@ class PluginHost(
         d.receives.forEach { t ->
             receiverOf[t]?.let { other -> throw IllegalStateException("type '$t' is already received by plugin '$other' (conflict with '${d.id}')") }
         }
+        p.reportTypes.forEach { t -> require(t in types) { "plugin '${d.id}': report type '$t' is not in sends or receives" } }
         d.sends.forEach { senderOf[it] = d.id }
         d.receives.forEach { receiverOf[it] = d.id }
         types.forEach { typeToCapTable[it] = p.typeCaps.getValue(it) }
+        reportTypes += p.reportTypes
         entries[d.id] = Entry(p)
     }
 
@@ -112,9 +116,10 @@ class PluginHost(
     private suspend fun start(e: Entry) {
         val scope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
         e.scope = scope
+        // Ok before onStart, so a plugin that reports Degraded while starting is not overwritten.
+        e.health = PluginHealth.Ok
         try {
             e.plugin.onStart(contextFactory(e.plugin, scope))
-            e.health = PluginHealth.Ok
         } catch (t: Throwable) {
             fail(e, "onStart: ${t.message}", t)
         }
@@ -181,11 +186,15 @@ class PluginHost(
             return
         }
         val realtime = env.cls == StreamClass.REALTIME
-        val decision = checker.check(subject = peerId, obj = session.selfId, cap = env.cap)
+        val report = env.type in reportTypes
+        // A report is the peer's own state: WE must hold the cap over THEM. Anything else acts on us: THEY must hold it over us.
+        val decision = if (report) checker.check(subject = session.selfId, obj = peerId, cap = env.cap)
+        else checker.check(subject = peerId, obj = session.selfId, cap = env.cap)
         val label = when (decision) {
             is Decision.Allow -> "ALLOW"
             is Decision.Deny -> { audit.record(peerId, env.type, env.cap, "NO_GRANT", decision.reason, realtime); return }
-            is Decision.NeedPrompt -> if (approved(peerId, env, decision.mode)) "PROMPT_ALLOW" else {
+            // The owner of the reported data was asked on its side before it sent; the reader is not asked to read.
+            is Decision.NeedPrompt -> if (report) "ALLOW" else if (approved(peerId, env, decision.mode)) "PROMPT_ALLOW" else {
                 audit.record(peerId, env.type, env.cap, "PROMPT_DENY", null, realtime); return
             }
         }
@@ -228,10 +237,18 @@ class PluginHost(
         require(owner == pluginId) { "plugin '$pluginId' did not declare '${env.type}' in sends" }
         require(env.cap == typeToCapTable[env.type]) { "${env.type} must carry cap ${typeToCapTable[env.type]}" }
         val targets = if (to != null) listOf(to) else session.upPeers().map { it.id }.filter { isActiveFor(pluginId, it) }
+        val report = env.type in reportTypes
         for (peer in targets) {
-            val decision = checker.check(subject = session.selfId, obj = peer, cap = env.cap)
-            if (decision is Decision.Deny) {
-                if (to != null) throw CapabilityDenied(peer, env.cap, decision.reason)
+            val decision = if (report) checker.check(subject = peer, obj = session.selfId, cap = env.cap)
+            else checker.check(subject = session.selfId, obj = peer, cap = env.cap)
+            val denied = when (decision) {
+                is Decision.Deny -> decision.reason
+                // Our own data leaving under an ask-mode grant: the local user (its owner) decides, here, before it goes.
+                is Decision.NeedPrompt -> if (report && !approved(peer, env, decision.mode)) "not approved" else null
+                is Decision.Allow -> null
+            }
+            if (denied != null) {
+                if (to != null) throw CapabilityDenied(peer, env.cap, denied)
                 continue
             }
             session.transmit(peer, if (env.to == peer) env else env.copy(to = peer))
@@ -271,6 +288,16 @@ class PluginHost(
     }
 
     fun scopeOf(id: String): Job? = entries[id]?.scope?.coroutineContext?.get(Job)
+
+    /** A plugin's own health report ([PluginContext.reportHealth]). Never overrides the host's `Failed`. */
+    fun report(id: String, health: PluginHealth) {
+        val e = entries[id] ?: return
+        if (health is PluginHealth.Failed || e.health is PluginHealth.Failed || e.health == health) return
+        e.health = health
+        events.emit("plugin.health", buildJsonObject {
+            put("plugin", id); put("health", health.label); health.detail?.let { put("detail", it) }
+        })
+    }
 
     fun stateOf(): Map<String, JsonElement?> = entries.mapValues { runCatching { it.value.plugin.state() }.getOrNull() }
 

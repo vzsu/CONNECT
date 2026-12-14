@@ -61,8 +61,9 @@ fun testNode(
     plugins: List<Plugin> = emptyList(),
     dir: Path = tempDir("connect-$name"),
     config: String = "[node]\ndisplay_name = \"$name\"\n[discovery]\nmdns = false\n",
+    log: dev.connect.core.plugin.Logger = ConsoleLogger.named(name),
 ) = Node(
     keys = keys, config = Config.parse(config), dbFactory = sqliteIn(dir), transport = transport, platform = platform,
-    appVersion = "test", plugins = plugins, dataDir = dir, log = ConsoleLogger.named(name), displayNameDefault = name,
+    appVersion = "test", plugins = plugins, dataDir = dir, log = log, displayNameDefault = name,
     adminByDefault = admin,
 )

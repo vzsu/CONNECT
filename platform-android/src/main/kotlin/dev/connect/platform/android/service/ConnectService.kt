@@ -20,6 +20,7 @@ import dev.connect.platform.android.AndroidLogger
 import dev.connect.platform.android.crypto.KeystoreSecretStore
 import dev.connect.platform.android.discovery.NsdDiscovery
 import dev.connect.platform.android.fleet.AndroidFleetProbe
+import dev.connect.platform.android.media.AndroidMediaSource
 import dev.connect.platform.android.storage.AndroidDbFactory
 import dev.connect.platform.android.storage.AndroidDestination
 import dev.connect.platform.android.storage.AndroidSources
@@ -27,6 +28,7 @@ import dev.connect.platform.android.storage.DestinationStore
 import dev.connect.plugins.files.FilesPlugin
 import dev.connect.plugins.files.TransferState
 import dev.connect.plugins.fleet.FleetPlugin
+import dev.connect.plugins.media.MediaPlugin
 import dev.connect.plugins.ping.PingPlugin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -139,6 +141,7 @@ class ConnectService : LifecycleService() {
                                     ),
                                     PingPlugin(),
                                     FleetPlugin(probe),
+                                    MediaPlugin(AndroidMediaSource(this@ConnectService)),
                                 )
                             },
                             discovery = { NsdDiscovery(this@ConnectService, it) },

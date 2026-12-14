@@ -64,6 +64,8 @@ class StaticFleetProbe(initial: FleetState, private val onRing: (Boolean) -> Uni
 class FleetPlugin(private val probe: FleetProbe) : Plugin {
     override val decl = PluginDecl(id = ID, version = 1, sends = TYPES, receives = TYPES)
     override val typeCaps = TYPES.associateWith { CAP }
+    /** Our battery/storage going to a peer is a report: the peer must hold `fleet.read` over us, not the reverse. */
+    override val reportTypes = setOf(STATE)
 
     private lateinit var ctx: PluginContext
     private val remote = ConcurrentHashMap<NodeId, FleetState>()

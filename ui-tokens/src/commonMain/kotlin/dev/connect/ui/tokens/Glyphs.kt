@@ -236,6 +236,34 @@ object Glyphs {
         "..####..",
         "......##")
 
+    val NEXT = GlyphPattern.parse("next",
+        "........",
+        "#...#..#",
+        "##..##.#",
+        "###.####",
+        "###.####",
+        "##..##.#",
+        "#...#..#",
+        "........")
+    val PREV = GlyphPattern.parse("prev",
+        "........",
+        "#..#...#",
+        "#.##..##",
+        "####.###",
+        "####.###",
+        "#.##..##",
+        "#..#...#",
+        "........")
+    val MUSIC = GlyphPattern.parse("music",
+        "........",
+        "..######",
+        "..#....#",
+        "..#....#",
+        "..#....#",
+        "###..###",
+        "###..###",
+        "........")
+
     /** 5×5 so it fits the ~10 px Island stub at the tiny dot size. */
     val CHEVRON_DOWN = GlyphPattern.parse("chevron-down",
         ".....",
@@ -264,7 +292,8 @@ object Glyphs {
         ".....")
 
     val all: List<GlyphPattern> = listOf(PHONE, TABLET, LAPTOP, DESKTOP, FILE, SEND, RECEIVE, LINK, UNLINK, BELL, CLIPBOARD,
-        CURSOR, BATTERY, LOCK, CHECK, CROSS, PLUS, WIFI, ALERT, GEAR, PAIR, PAUSE, PLAY, SEARCH, CHEVRON_DOWN, CHEVRON_UP, CHEVRON_LEFT, CHEVRON_RIGHT)
+        CURSOR, BATTERY, LOCK, CHECK, CROSS, PLUS, WIFI, ALERT, GEAR, PAIR, PAUSE, PLAY, NEXT, PREV, MUSIC, SEARCH,
+        CHEVRON_DOWN, CHEVRON_UP, CHEVRON_LEFT, CHEVRON_RIGHT)
 
     /** The device glyph for a platform name from the API. */
     fun forPlatform(platform: String, tablet: Boolean = false) = when (platform.uppercase()) {

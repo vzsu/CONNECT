@@ -38,6 +38,8 @@ fun HomeScreen(state: StateSnapshot, controller: ConnectController, platform: Pl
     val battery by platform.battery.collectAsStateWithLifecycle()
     val progress by controller.progress.collectAsStateWithLifecycle()
     val busy by controller.busy.collectAsStateWithLifecycle()
+    val media by controller.media.collectAsStateWithLifecycle()
+    val art by controller.art.collectAsStateWithLifecycle()
 
     val paired = state.devices.filter { it.paired }.sortedWith(compareByDescending<DeviceView> { it.connected }.thenBy { it.name })
     val nearby = state.devices.filter { !it.paired && it.discovered && it.address != null }
@@ -68,6 +70,10 @@ fun HomeScreen(state: StateSnapshot, controller: ConnectController, platform: Pl
                 StatBlock("${paired.size}", "Paired", large = false)
                 StatBlock("${active.size}", "Moving", large = false)
             }
+        }
+
+        if (media.current != null || media.source.needsPermission || media.peers.isNotEmpty()) item("media") {
+            NowPlayingSection(media, art, controller, platform)
         }
 
         // --- Things to act on ---------------------------------------------------------------------------------

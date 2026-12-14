@@ -219,3 +219,97 @@ data class AuditView(
 )
 
 fun JsonObject.str(key: String): String? = (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+
+// ----------------------------------------------------------------------------- media (now playing)
+
+/**
+ * One media session as the media plugin reports it in `pluginState["media"]` and in `media.changed` events — field for
+ * field the plugin's NowPlayingJson. [positionMs] is where the playhead was at [asOfMs] (wall-clock ms on this
+ * machine); the UI extrapolates with [positionAt] every frame and never polls.
+ */
+@Serializable
+data class NowPlaying(
+    val device: String,
+    val deviceName: String,
+    val local: Boolean = false,
+    val sessionId: String,
+    val app: String,
+    val appName: String = app,
+    val title: String? = null,
+    val artist: String? = null,
+    val album: String? = null,
+    val positionMs: Long = 0,
+    val durationMs: Long = 0,
+    val playing: Boolean = false,
+    val rate: Float = 1f,
+    val asOfMs: Long = 0,
+    val artworkHash: String? = null,
+    val artworkReady: Boolean = false,
+    val canPlayPause: Boolean = true,
+    val canSeek: Boolean = false,
+    val canNext: Boolean = false,
+    val canPrev: Boolean = false,
+    val canSetVolume: Boolean = false,
+    /** Ours, or we hold `media.control` over that device. */
+    val controllable: Boolean = false,
+    val lastActiveMs: Long = 0,
+) {
+    /** The playhead at [nowMs] — the same rule as the plugin's Playhead: moves only while playing, clamped to the track. */
+    fun positionAt(nowMs: Long): Long {
+        val elapsed = (nowMs - asOfMs).coerceAtLeast(0)
+        val moved = if (playing && rate > 0f) (elapsed * rate.toDouble()).toLong() else 0L
+        val p = positionMs + moved
+        return if (durationMs > 0) p.coerceIn(0, durationMs) else p.coerceAtLeast(0)
+    }
+
+    /** 0..1 through the track at [nowMs]; 0 when the length is unknown (live streams). */
+    fun fractionAt(nowMs: Long): Float = if (durationMs > 0) positionAt(nowMs).toFloat() / durationMs else 0f
+
+    /** What to show as the headline when the app gives no title. */
+    val headline: String get() = title?.takeIf { it.isNotBlank() } ?: appName
+}
+
+/** Whether this device's own player can be read: `none`, `ok`, `needs_permission` (with an [action]) or `unavailable`. */
+@Serializable
+data class MediaSourceView(val status: String = "none", val detail: String? = null, val action: String? = null) {
+    val needsPermission: Boolean get() = status == "needs_permission"
+}
+
+/** A connected device's media grants: [read]/[control] are ours over it, [shared] is whether it may see ours. */
+@Serializable
+data class MediaPeer(
+    val device: String,
+    val name: String,
+    val platform: String,
+    val read: Boolean = false,
+    val control: Boolean = false,
+    val shared: Boolean = false,
+)
+
+/** The media plugin's whole view: [current] is the session the notch shows; [sessions] is everything, current first. */
+@Serializable
+data class MediaView(
+    val current: NowPlaying? = null,
+    val sessions: List<NowPlaying> = emptyList(),
+    val source: MediaSourceView = MediaSourceView(),
+    val peers: List<MediaPeer> = emptyList(),
+) {
+    companion object {
+        const val PLUGIN = "media"
+        const val EVENT = "media.changed"
+        const val READ = "media.read"
+        const val CONTROL = "media.control"
+        const val ACTION_NOTIFICATION_ACCESS = "notification_listener"
+        val EMPTY = MediaView()
+
+        /** Decodes a snapshot or event contribution; anything unreadable is "nothing playing", never a crash. */
+        fun from(element: JsonElement?): MediaView =
+            element?.let { runCatching { ApiJson.json.decodeFromJsonElement(serializer(), it) }.getOrNull() } ?: EMPTY
+
+        fun of(snapshot: StateSnapshot): MediaView = from(snapshot.pluginState[PLUGIN])
+    }
+}
+
+/** The media plugin's `art` command result: base64 image bytes for a hash. */
+@Serializable
+data class MediaArt(val hash: String, val data: String)

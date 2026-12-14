@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,7 +22,11 @@ import dev.connect.api.model.CapabilityInfo
 import dev.connect.api.model.CapsMatrix
 import dev.connect.api.model.DeviceView
 import dev.connect.api.model.GrantView
+import dev.connect.api.model.MediaPeer
+import dev.connect.api.model.MediaSourceView
+import dev.connect.api.model.MediaView
 import dev.connect.api.model.NodeInfo
+import dev.connect.api.model.NowPlaying
 import dev.connect.api.model.PairingView
 import dev.connect.api.model.PromptView
 import dev.connect.api.model.StateSnapshot
@@ -54,6 +59,8 @@ class ScreenRenderTest {
     fun `render every screen in both themes`() {
         var screen by mutableStateOf(Screen.HOME)
         var dark by mutableStateOf(true)
+        // The now-playing playhead ticks every frame while music plays, so the UI is never "idle": drive the clock by hand.
+        compose.mainClock.autoAdvance = false
         compose.setContent {
             val scope = rememberCoroutineScope()
             val controller = remember { ConnectController({ Paths.get("/nonexistent") }, scope) }
@@ -79,6 +86,15 @@ class ScreenRenderTest {
 
     @Composable
     private fun Content(screen: Screen, controller: ConnectController) {
+        SideEffect {
+            controller.preview(
+                when (screen) {
+                    Screen.HOME -> playing
+                    Screen.HOME_EMPTY -> MediaView(source = MediaSourceView("needs_permission", "access is off", MediaView.ACTION_NOTIFICATION_ACCESS))
+                    else -> MediaView.EMPTY
+                },
+            )
+        }
         when (screen) {
             Screen.HOME -> HomeScreen(state, controller, platform, go = {})
             Screen.HOME_EMPTY -> HomeScreen(empty, controller, platform(oemBanner = true), go = {})
@@ -120,6 +136,17 @@ class ScreenRenderTest {
     }
 
     private companion object {
+        val pcSong = NowPlaying(
+            device = "7inofmxadci4v4co", deviceName = "Studio PC", sessionId = "spotify", app = "spotify.exe", appName = "Spotify",
+            title = "Midnight City", artist = "M83", positionMs = 95_000, durationMs = 243_000, playing = true,
+            asOfMs = System.currentTimeMillis(), canNext = true, canPrev = true, controllable = true,
+        )
+        val podcast = NowPlaying(
+            device = "k3v9q2mxa7c4e8tb", deviceName = "Pixel 6a", local = true, sessionId = "pc#1", app = "com.google.android.apps.podcasts",
+            appName = "Podcasts", title = "The Daily", positionMs = 600_000, durationMs = 1_800_000, controllable = true,
+        )
+        val playing = MediaView(pcSong, listOf(pcSong, podcast), MediaSourceView("ok"),
+            listOf(MediaPeer("7inofmxadci4v4co", "Studio PC", "WINDOWS", read = true, control = true, shared = true)))
         const val SELF = "k3v9q2mxa7c4e8tb"
         const val PC = "7inofmxadci4v4co"
         const val PAD = "p2d8w5yq0rh6uz1n"

@@ -83,6 +83,7 @@ object ConnectTokens {
         val controlSmall = 32.dp
         val progress = 4.dp
         val tile = 104.dp            // 13 × 8 px
+        val artwork = 56.dp          // 7 × 8 px: cover art in the Island's 88 px Active state
         val capCell = 32.dp
         val capMark = 12.dp
         // island-window.md state sizes: stub ~120×10, idle ~420×38, active ~420×88, expanded ~420×320.

@@ -45,8 +45,10 @@ enum class Capability(
     SCREEN_VIEW("screen.view", GrantMode.PER_SESSION, Risk.HIGH, false, "Mirror this device's screen"),
     NOTIF_READ("notif.read", GrantMode.PERSISTENT, Risk.HIGH, false, "Mirror this device's notifications"),
     NOTIF_ACT("notif.act", GrantMode.PERSISTENT, Risk.MEDIUM, false, "Trigger notification actions"),
-    MEDIA_READ("media.read", GrantMode.PERSISTENT, Risk.LOW, true, "See what's playing"),
-    MEDIA_CONTROL("media.control", GrantMode.PERSISTENT, Risk.LOW, true, "Play/pause/skip"),
+    // notifications-media-calls.md "Shared concerns": persistent, but off for a newly paired device — pairing a
+    // friend's phone must not start streaming what they listen to. One tap in the Island turns it on.
+    MEDIA_READ("media.read", GrantMode.PERSISTENT, Risk.LOW, false, "See what's playing"),
+    MEDIA_CONTROL("media.control", GrantMode.PERSISTENT, Risk.LOW, false, "Play/pause/skip"),
     CALL_READ("call.read", GrantMode.PERSISTENT, Risk.MEDIUM, false, "See incoming calls"),
     CALL_ACT("call.act", GrantMode.PERSISTENT, Risk.MEDIUM, false, "Answer/reject"),
     CAMERA_USE("camera.use", GrantMode.PER_SESSION, Risk.HIGH, false, "Use this device's camera"),

@@ -85,7 +85,8 @@ class ChaosTest {
         val inbox = dir.resolve("inbox")
         val files = FilesPlugin({ destination(inbox) })
         val ctl = ProbePlugin("test.ctl", "test.ctl.msg", "fleet.read")
-        val rt = ProbePlugin("test.rt", "test.rt.tick", "media.read")
+        // Any default-on persistent cap will do; input.inject is the one real REALTIME traffic (input.move) rides on.
+        val rt = ProbePlugin("test.rt", "test.rt.tick", "input.inject")
         val node = testNode(name, net.join(keys.identity.nodeId), keys = keys, platform = platform, plugins = listOf(files, ctl, rt), dir = dir)
         nodes += node
         return Side(node, files, keys, dir, inbox, ctl, rt)
@@ -149,7 +150,7 @@ class ChaosTest {
         val sender = if (rt) from.rt else from.ctl
         val receiver = if (rt) to.rt else to.ctl
         val type = if (rt) "test.rt.tick" else "test.ctl.msg"
-        val cap = if (rt) "media.read" else "fleet.read"
+        val cap = if (rt) "input.inject" else "fleet.read"
         val out = Collections.synchronizedList(ArrayList<Arrival>())
         val collector = launch(Dispatchers.Default) {
             for ((_, env) in receiver.received) out += Arrival(env, (System.nanoTime() - ByteBuffer.wrap(env.payload).long) / 1e6)

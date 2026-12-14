@@ -26,6 +26,8 @@ interface PlatformActions {
     fun openOemSettings()
     fun setOemStepDone(index: Int, done: Boolean)
     fun setStartOnBoot(on: Boolean)
+    /** Android's notification-access screen for CONNECT's listener — needed to see what's playing on this phone. */
+    fun openNotificationAccess() {}
     /** Re-read battery and destination state (call on resume — the user may have changed settings). */
     fun refresh()
 }

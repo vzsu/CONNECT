@@ -23,6 +23,15 @@ interface Plugin {
     /** Message type → capability required. Every type in `sends` ∪ `receives` must appear. */
     val typeCaps: Map<String, String>
 
+    /**
+     * Types that carry the sender's own state to a peer entitled to read it (`media.state`, `fleet.state`).
+     * capability-model.md expresses a cap from the device it is granted *over*, so for these the **receiver** must hold
+     * the cap over the **sender** — the reverse of every other type, where the sender must hold the cap over the
+     * receiver (`file.recv` for an offer, `media.control` for a play command). The host applies the direction; a
+     * plugin never checks a grant itself.
+     */
+    val reportTypes: Set<String> get() = emptySet()
+
     suspend fun onStart(ctx: PluginContext)
     suspend fun onPeerUp(peer: PeerHandle)
     /** Clean up per-peer state; do NOT discard resumable progress. */
@@ -64,6 +73,11 @@ data class PluginContext(
     val ask: suspend (topic: String, data: JsonObject) -> Boolean,
     /** True for a paired peer that doesn't need re-pairing, connected or not — work may be queued for it. */
     val isPaired: (NodeId) -> Boolean = { true },
+    /**
+     * Report [PluginHealth.Ok] or [PluginHealth.Degraded] (an OS permission was withdrawn, a platform API is missing).
+     * `Failed` is the host's verdict alone and is ignored here.
+     */
+    val reportHealth: (PluginHealth) -> Unit = {},
 )
 
 @Serializable

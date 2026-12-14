@@ -1,11 +1,16 @@
 package dev.connect.ui.android
 
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import dev.connect.api.client.ApiException
 import dev.connect.api.client.ConnectClient
 import dev.connect.api.client.DaemonUnreachable
 import dev.connect.api.client.SlowConsumer
 import dev.connect.api.client.TokenUnavailable
 import dev.connect.api.model.LatencyView
+import dev.connect.api.model.MediaView
+import dev.connect.api.model.NowPlaying
 import dev.connect.api.model.StateSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -49,6 +54,13 @@ class ConnectController(private val home: () -> Path, private val scope: Corouti
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     /** One-line errors for the user ("Pairing failed — …"). */
     val messages: SharedFlow<String> = _messages
+    private val _media = MutableStateFlow(MediaView.EMPTY)
+    /** What plays on this phone and on devices that share with it — applied straight from `media.changed` events. */
+    val media: StateFlow<MediaView> = _media
+    private val _art = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
+    /** Cover art by hash, fetched once per image. */
+    val art: StateFlow<Map<String, ImageBitmap>> = _art
+    private val fetching = HashSet<String>()
     private val _busy = MutableStateFlow<Set<String>>(emptySet())
     /** Keys of actions in flight, so a pill can show it is working and not be double-tapped. */
     val busy: StateFlow<Set<String>> = _busy
@@ -65,12 +77,15 @@ class ConnectController(private val home: () -> Path, private val scope: Corouti
                 try {
                     val c = ConnectClient.fromHome(home())
                     client = c
-                    _state.value = c.state()
+                    val s = c.state()
+                    _state.value = s
+                    setMedia(MediaView.of(s))
                     _link.value = Link.Up
                     backoff = 250L
                     c.events().collect { e ->
                         when {
                             e.topic == "files.progress" -> applyProgress(e.data as? JsonObject)
+                            e.topic == MediaView.EVENT -> setMedia(MediaView.from(e.data))
                             e.topic == "ping.rtt" -> Unit
                             else -> scheduleRefresh()
                         }
@@ -105,9 +120,32 @@ class ConnectController(private val home: () -> Path, private val scope: Corouti
         val c = client ?: return
         runCatching { c.state() }.onSuccess { s ->
             _state.value = s
+            setMedia(MediaView.of(s))
             // Drop live progress for transfers that the snapshot says are finished.
             _progress.value = _progress.value.filterKeys { id -> s.transfers.any { it.transferId == id && !it.done } }
         }
+    }
+
+    private fun setMedia(m: MediaView) {
+        _media.value = m
+        val c = client ?: return
+        m.sessions.filter { it.artworkReady }.mapNotNull { it.artworkHash }.distinct()
+            .filter { it !in _art.value && synchronized(fetching) { fetching.add(it) } }
+            .forEach { h ->
+                scope.launch {
+                    val img = runCatching { c.mediaArt(h)?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() } }.getOrNull()
+                    if (img != null) _art.value = (_art.value + (h to img)).entries.toList().takeLast(MAX_ART).associate { it.toPair() }
+                    synchronized(fetching) { fetching.remove(h) }
+                }
+            }
+    }
+
+    /** For previews and screen renders: show [m] without a daemon. */
+    internal fun preview(m: MediaView) { _media.value = m }
+
+    /** Play/pause/next/prev on any session we may control — ours or another device's. */
+    fun control(session: NowPlaying, action: String) = act("media:$action", "Couldn't $action") {
+        mediaControl(action, device = session.device, sessionId = session.sessionId)
     }
 
     private fun applyProgress(d: JsonObject?) {
@@ -143,5 +181,8 @@ class ConnectController(private val home: () -> Path, private val scope: Corouti
         _latency.value = _latency.value + (peer to r)
     }
 
-    private companion object { const val REFRESH_COALESCE_MS = 150L }
+    private companion object {
+        const val REFRESH_COALESCE_MS = 150L
+        const val MAX_ART = 16
+    }
 }

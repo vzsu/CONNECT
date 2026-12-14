@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import dev.connect.platform.android.AndroidLogger
+import dev.connect.platform.android.media.MediaListenerService
 import dev.connect.platform.android.service.ConnectService
 import dev.connect.platform.android.service.OemBatteryGuide
 import dev.connect.platform.android.service.ServicePrefs
@@ -97,6 +98,12 @@ class AndroidPlatformActions(private val activity: ComponentActivity) : Platform
     override fun requestBatteryExemption() {
         if (!launch { activity.startActivity(OemBatteryGuide.batteryExemptionIntent(app)) }) {
             launch { activity.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        }
+    }
+
+    override fun openNotificationAccess() {
+        if (!launch { activity.startActivity(MediaListenerService.settingsIntent(app)) }) {
+            launch { activity.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         }
     }
 

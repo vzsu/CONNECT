@@ -10,6 +10,10 @@ import dev.connect.plugins.files.FilesPlugin
 import dev.connect.plugins.fleet.FleetPlugin
 import dev.connect.plugins.fleet.FleetState
 import dev.connect.plugins.fleet.StaticFleetProbe
+import dev.connect.plugins.media.MediaPlugin
+import dev.connect.plugins.media.MediaSource
+import dev.connect.plugins.media.MediaSourceProvider
+import dev.connect.plugins.media.NoMediaSource
 import dev.connect.plugins.ping.PingPlugin
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
@@ -47,7 +51,7 @@ fun main(args: Array<String>) {
             appVersion = VERSION,
             log = log,
             displayNameDefault = opts["name"] ?: hostName(),
-            plugins = { listOf(FilesPlugin(), PingPlugin(), FleetPlugin(desktopFleet(home))) },
+            plugins = { listOf(FilesPlugin(), PingPlugin(), FleetPlugin(desktopFleet(home)), MediaPlugin(desktopMedia(dataDir, log))) },
             discovery = { JmdnsDiscovery(it) },
             apiPort = opts["api-port"]?.toInt(),
             listenPort = opts["port"]?.toInt(),
@@ -73,6 +77,10 @@ private fun desktopPlatform(): Platform {
         else -> Platform.LINUX
     }
 }
+
+/** Windows: SMTC via platform-windows (found with ServiceLoader). Elsewhere, for now, none — other devices' media still shows. */
+private fun desktopMedia(dataDir: Path, log: dev.connect.core.plugin.Logger): MediaSource =
+    java.util.ServiceLoader.load(MediaSourceProvider::class.java).firstOrNull { it.available() }?.create(dataDir, log) ?: NoMediaSource()
 
 private fun hostName(): String = System.getenv("COMPUTERNAME") ?: runCatching { InetAddress.getLocalHost().hostName }.getOrDefault("PC")
 

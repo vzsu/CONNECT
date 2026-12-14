@@ -733,6 +733,7 @@ class Node(
             peers = { sessions.keys.filter { host.isActiveFor(id, it) }.mapNotNull { handle(it) } },
             ask = ::askPlugin,
             isPaired = { peer -> peers.get(peer)?.needsRepair == false },
+            reportHealth = { h -> host.report(id, h) },
         )
     }
 

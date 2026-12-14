@@ -33,7 +33,8 @@ build service), because the latency assertions time real threads.
 - **Desktop:** daemon + local API on 127.0.0.1:47600 (token file, events WebSocket, generated OpenAPI), CLI.
 - **Android:** `platform-android` (foreground service, SAF storage, NSD discovery, Keystore secrets), `ui-android`
   screens rendered in both themes (`docs/screens/`), `android-app` (launcher, share target). Debug APK builds.
-- **Design system:** `ui-tokens` with the exact tokens, three springs, ten shared components.
+- **Design system:** `ui-tokens` with the exact tokens, three springs, ten shared components (+ `NowPlayingRow`).
+- **Media + Island:** see "Now playing / media" below.
 
 ## Chaos suite (`plugins/files/src/test/.../ChaosTest.kt`) — all green
 
@@ -101,6 +102,39 @@ utilisation 69–84 %, p95 queue 2.5–66 ms, all within thresholds.
   `ui-android` release unit tests could not start the Compose test activity (the test manifest was debug-only, which
   also put a test activity into the debug APK).
 
+## Now playing / media — built ahead of the roadmap at the owner's request
+
+Phase 3 work (media plugin + Island) was built before the Phase 0/1 hardware exit criteria have evidence, because the
+owner asked for it explicitly. It does not change those criteria: they still gate Phase 2.
+
+- **`plugins/media`**: `media.state` / `media.command` / `media.sync` / `media.artReq` / `media.art` on CONTROL.
+  Playhead sent as one (position, synced-clock time) pair and extrapolated locally — measured 3 ms error after 60 s,
+  worst 128 ms over 200 random clock scenarios (`PlayheadTest`). Sends only on material change (track, flags,
+  sessions, >1 s drift); art crosses once per image by SHA-256 hash, ≤ 64 KB, LRU `ImageCache`.
+- **Windows source**: `platform-windows` SMTC bridge — a PowerShell 5.1 script over stdio, supervised with backoff.
+  Picks up Spotify, browsers, any app that registers with Windows media controls. **Untested on Windows.**
+- **Android source**: `MediaListenerService` (notification access) + `MediaSessionManager`, event-driven.
+  Robolectric-tested only. **Untested on a phone.**
+- **Island** (`ui-desktop`, new): stub / idle / active (now playing: art, title, artist, app·device, live playhead,
+  prev/play-pause/next) / expanded (other sessions, one-tap "Show what's playing on <device>", fleet).
+  Renders in `ui-desktop/build/island/*.png` (`IslandRenderTest`). Window flags (always-on-top, non-focusable,
+  transparent) **untested on Windows**; WS_EX_NOACTIVATE is approximated with a non-focusable AWT window.
+  Run: `./gradlew :ui-desktop:run` with the daemon running.
+- **Phone**: "Now playing" card on Home with controls; an "Allow notification access" banner when Android blocks us.
+- **Shared**: `NowPlayingRow`, `GlyphButton`, glyphs NEXT/PREV/MUSIC in `ui-tokens`; `MediaView`/`NowPlaying` in
+  `api-model`; `media()`, `mediaControl()`, `mediaArt()`, `mediaAccess()` in `api-client`
+  (`MediaApiContractTest` pins plugin JSON ↔ API types through a real daemon).
+- **Capabilities**: `media.read` / `media.control` are **off by default** (spec "Shared concerns"). One tap on the PC's
+  Island grants both directions. To make it on by default instead: `defaultOn = true` for both in
+  `core/.../session/caps/Caps.kt`.
+- **Core changes**: `Plugin.reportTypes` (for report types the *receiver* must hold the cap over the sender — also
+  fixes the direction of `fleet.state`), `PluginContext.reportHealth` (Degraded when notification access is off).
+- **Privacy**: titles and payloads are never logged — grep of a full test run's logs and audit rows: 0 matches.
+
+Hardware checks to add to the list below: Spotify on the PC shows in the Island within ~1 s and the playhead stays
+within 1 s of Spotify's for 5 min; phone music shows on the PC after one tap; prev/play/next work both ways; turning
+notification access off shows the banner and turning it on clears it without restarting the app.
+
 ## Deviations from the spec (decide or accept)
 
 1. **Transport is TCP + UDP + Noise, not QUIC** — ADR-004. No connection migration (NFR-7): network change = reconnect
@@ -117,6 +151,9 @@ utilisation 69–84 %, p95 queue 2.5–66 ms, all within thresholds.
 10. Session churn: when both sides dial at once after a resume, logs can show more than one "session up" before the
     tie-break settles (functionally harmless; seen in earlier runs, not in the last 120 s LONG_DROP).
 11. detekt runs with a baseline of 328 pre-existing findings (above).
+12. Media: `artworkPng` is replaced by `artworkHash` + `media.artReq`/`media.art`; added `appName`, `rate`,
+    `canPlayPause`, `canSetVolume`. No ~10 s periodic refresh (the Do-not list forbids timer pushes) — drift-triggered
+    instead. SMTC has no volume control. The Windows bridge polls the OS locally every 500 ms (never the network).
 
 ## Hardware exit criteria — needs a real Windows PC + Android phone on one Wi-Fi
 
