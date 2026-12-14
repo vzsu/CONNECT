@@ -63,7 +63,7 @@ import androidx.compose.ui.geometry.Size as GeometrySize
  */
 
 /** Centre-to-centre distance of dot-matrix dots, as a multiple of the dot diameter. */
-private const val DOT_PITCH = 1.5f
+internal const val DOT_PITCH = 1.5f
 /** How far a pressed pill sinks. A ratio, not a design dimension. */
 private const val PRESSED_SCALE = 0.96f
 /** Where a capability mark starts when its mode changes; it springs back to full size with Motion.snappy. */
@@ -547,10 +547,12 @@ fun IslandCapsule(
     dots: List<DotState>,
     modifier: Modifier = Modifier,
     onStubClick: () -> Unit = {},
+    maxWidth: Dp = Dp.Infinity,
     content: @Composable BoxScope.(IslandState) -> Unit,
 ) {
     val palette = ConnectTheme.palette
-    val width by animateDpAsState(state.width, motionSpecOf(MotionRole.EMPHASIS), label = "islandWidth")
+    // app-shell.md: on a phone the capsule is min(islandWidth, screen − 2 × Space.m).
+    val width by animateDpAsState(minOf(state.width, maxWidth), motionSpecOf(MotionRole.EMPHASIS), label = "islandWidth")
     val height by animateDpAsState(state.height, motionSpecOf(MotionRole.EMPHASIS), label = "islandHeight")
     val corner by animateDpAsState(
         if (state.pill) state.height / 2 else ConnectTokens.Radius.card,

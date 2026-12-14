@@ -30,6 +30,8 @@ import dev.connect.api.model.RingRequest
 import dev.connect.api.model.RoleRequest
 import dev.connect.api.model.SendRequest
 import dev.connect.api.model.SendResult
+import dev.connect.api.model.SettingsUpdate
+import dev.connect.api.model.SettingsView
 import dev.connect.api.model.StateSnapshot
 import dev.connect.api.model.TransferDto
 import io.ktor.client.HttpClient
@@ -108,8 +110,9 @@ class ConnectClient(val port: Int, private val token: String, private val host: 
             return ConnectClient(port, token)
         }
 
-        fun defaultHome(): Path =
-            System.getenv("CONNECT_HOME")?.let { java.nio.file.Paths.get(it) } ?: java.nio.file.Paths.get(System.getProperty("user.home"), ".connect")
+        /** `-Dconnect.home` (or a launcher's `--home`), then `CONNECT_HOME`, then `~/.connect`. */
+        fun defaultHome(): Path = (System.getProperty("connect.home") ?: System.getenv("CONNECT_HOME"))
+            ?.let { java.nio.file.Paths.get(it) } ?: java.nio.file.Paths.get(System.getProperty("user.home"), ".connect")
     }
 
     // ------------------------------------------------------------------------------------------ transport
@@ -149,6 +152,9 @@ class ConnectClient(val port: Int, private val token: String, private val host: 
     suspend fun node() = call(HttpMethod.Get, "/v1/node", NodeInfo.serializer())
     suspend fun setRole(admin: Boolean) = call(HttpMethod.Put, "/v1/node/role", NodeInfo.serializer(), enc(RoleRequest(admin)))
     suspend fun shutdown() = call(HttpMethod.Post, "/v1/node/shutdown", Ack.serializer())
+    suspend fun settings() = call(HttpMethod.Get, "/v1/settings", SettingsView.serializer())
+    suspend fun updateSettings(change: SettingsUpdate) =
+        call(HttpMethod.Put, "/v1/settings", SettingsView.serializer(), enc(change))
     suspend fun openApi() = call(HttpMethod.Get, "/v1/openapi.json", JsonObject.serializer())
 
     // ------------------------------------------------------------------------------------------ devices
@@ -248,6 +254,21 @@ class ConnectClient(val port: Int, private val token: String, private val host: 
     // ------------------------------------------------------------------------------------------ events
 
     /**
+     * Opens the input pipe to device [to] (`/v1/input/stream`) and runs [block] with it; the pipe closes when [block]
+     * returns, and the daemon then releases anything still held down on the target.
+     */
+    suspend fun input(to: String, block: suspend InputPipe.() -> Unit) {
+        val q = java.net.URLEncoder.encode(to, "UTF-8")
+        try {
+            http.webSocket(urlString = "ws://$host:$port/v1/input/stream?to=$q", request = { header("Authorization", "Bearer $token") }) {
+                InputPipe { line -> send(Frame.Text(line)) }.block()
+            }
+        } catch (e: ConnectException) {
+            throw DaemonUnreachable("daemon not running on port $port", e)
+        }
+    }
+
+    /**
      * The event stream, filtered server-side by [topics] (comma-separated globs). Snapshot first with [state], then
      * follow this — never poll. Completes when the daemon closes the stream; throws [SlowConsumer] if it dropped us.
      */
@@ -268,4 +289,13 @@ class ConnectClient(val port: Int, private val token: String, private val host: 
             throw DaemonUnreachable("daemon not running on port $port", e)
         }
     }
+}
+
+/** One input session's sender. Each call is one text frame; moves should already be coalesced per frame. */
+class InputPipe internal constructor(private val sendLine: suspend (String) -> Unit) {
+    suspend fun move(dx: Float, dy: Float) = sendLine("m $dx $dy")
+    suspend fun scroll(dx: Float, dy: Float) = sendLine("s $dx $dy")
+    suspend fun button(button: Int, down: Boolean) = sendLine("b $button ${if (down) 1 else 0}")
+    suspend fun key(hidCode: Int, down: Boolean) = sendLine("k $hidCode ${if (down) 1 else 0}")
+    suspend fun text(text: String) { if (text.isNotEmpty()) sendLine("t $text") }
 }

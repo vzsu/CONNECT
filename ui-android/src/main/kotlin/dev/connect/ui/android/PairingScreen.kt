@@ -14,10 +14,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.connect.api.model.DeviceView
 import dev.connect.api.model.PairingView
 import dev.connect.ui.tokens.ActionPill
 import dev.connect.ui.tokens.ConnectTheme
 import dev.connect.ui.tokens.ConnectTokens
+import dev.connect.ui.tokens.ConnectedLink
 import dev.connect.ui.tokens.DotGlyph
 import dev.connect.ui.tokens.Glyphs
 
@@ -60,5 +62,26 @@ fun PairingScreen(p: PairingView, controller: ConnectController) {
             )
         }
         Mono(p.address)
+    }
+}
+
+/** Right after pairing: this phone, the link filling in, the other device lighting up — the Island shows the same. */
+@Composable
+fun ConnectedScreen(device: DeviceView) {
+    Column(
+        Modifier.fillMaxSize().padding(ConnectTokens.Space.l),
+        verticalArrangement = Arrangement.spacedBy(ConnectTokens.Space.l, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        ConnectedLink(
+            Glyphs.PHONE,
+            Glyphs.forPlatform(device.platform),
+            key = device.id,
+            dotSize = ConnectTokens.Size.glyphDotLarge,
+            contentDescription = "${device.name} connected",
+        )
+        Label("Connected")
+        Title(device.name)
+        Body("Files can go both ways now. Share anything to CONNECT, or drop it on the Island on the PC.", secondary = true, align = TextAlign.Center)
     }
 }

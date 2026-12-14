@@ -87,7 +87,7 @@ class ScreenRenderTest {
     @Composable
     private fun Content(screen: Screen, controller: ConnectController) {
         SideEffect {
-            controller.preview(
+            controller.mediaFeed.show(
                 when (screen) {
                     Screen.HOME -> playing
                     Screen.HOME_EMPTY -> MediaView(source = MediaSourceView("needs_permission", "access is off", MediaView.ACTION_NOTIFICATION_ACCESS))

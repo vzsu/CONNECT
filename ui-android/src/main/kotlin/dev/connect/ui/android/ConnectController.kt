@@ -1,8 +1,6 @@
 package dev.connect.ui.android
 
-import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import dev.connect.api.client.ApiException
 import dev.connect.api.client.ConnectClient
 import dev.connect.api.client.DaemonUnreachable
@@ -23,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.longOrNull
 import java.nio.file.Path
 
@@ -54,13 +53,10 @@ class ConnectController(private val home: () -> Path, private val scope: Corouti
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     /** One-line errors for the user ("Pairing failed — …"). */
     val messages: SharedFlow<String> = _messages
-    private val _media = MutableStateFlow(MediaView.EMPTY)
     /** What plays on this phone and on devices that share with it — applied straight from `media.changed` events. */
-    val media: StateFlow<MediaView> = _media
-    private val _art = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
-    /** Cover art by hash, fetched once per image. */
-    val art: StateFlow<Map<String, ImageBitmap>> = _art
-    private val fetching = HashSet<String>()
+    val mediaFeed = MediaFeed(scope)
+    val media: StateFlow<MediaView> get() = mediaFeed.media
+    val art: StateFlow<Map<String, ImageBitmap>> get() = mediaFeed.art
     private val _busy = MutableStateFlow<Set<String>>(emptySet())
     /** Keys of actions in flight, so a pill can show it is working and not be double-tapped. */
     val busy: StateFlow<Set<String>> = _busy
@@ -79,13 +75,13 @@ class ConnectController(private val home: () -> Path, private val scope: Corouti
                     client = c
                     val s = c.state()
                     _state.value = s
-                    setMedia(MediaView.of(s))
+                    mediaFeed.show(MediaView.of(s), client)
                     _link.value = Link.Up
                     backoff = 250L
                     c.events().collect { e ->
                         when {
                             e.topic == "files.progress" -> applyProgress(e.data as? JsonObject)
-                            e.topic == MediaView.EVENT -> setMedia(MediaView.from(e.data))
+                            e.topic == MediaView.EVENT -> mediaFeed.show(MediaView.from(e.data), client)
                             e.topic == "ping.rtt" -> Unit
                             else -> scheduleRefresh()
                         }
@@ -120,28 +116,11 @@ class ConnectController(private val home: () -> Path, private val scope: Corouti
         val c = client ?: return
         runCatching { c.state() }.onSuccess { s ->
             _state.value = s
-            setMedia(MediaView.of(s))
+            mediaFeed.show(MediaView.of(s), client)
             // Drop live progress for transfers that the snapshot says are finished.
             _progress.value = _progress.value.filterKeys { id -> s.transfers.any { it.transferId == id && !it.done } }
         }
     }
-
-    private fun setMedia(m: MediaView) {
-        _media.value = m
-        val c = client ?: return
-        m.sessions.filter { it.artworkReady }.mapNotNull { it.artworkHash }.distinct()
-            .filter { it !in _art.value && synchronized(fetching) { fetching.add(it) } }
-            .forEach { h ->
-                scope.launch {
-                    val img = runCatching { c.mediaArt(h)?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() } }.getOrNull()
-                    if (img != null) _art.value = (_art.value + (h to img)).entries.toList().takeLast(MAX_ART).associate { it.toPair() }
-                    synchronized(fetching) { fetching.remove(h) }
-                }
-            }
-    }
-
-    /** For previews and screen renders: show [m] without a daemon. */
-    internal fun preview(m: MediaView) { _media.value = m }
 
     /** Play/pause/next/prev on any session we may control — ours or another device's. */
     fun control(session: NowPlaying, action: String) = act("media:$action", "Couldn't $action") {
@@ -154,6 +133,28 @@ class ConnectController(private val home: () -> Path, private val scope: Corouti
         fun long(k: String) = (d[k] as? JsonPrimitive)?.longOrNull ?: 0L
         _progress.value = _progress.value + (id to Progress(long("bytes"), long("total"), long("rate")))
     }
+
+    /**
+     * A Controls session (app-shell.md): the input pipe to [deviceId], open while [block] runs. Failures become a
+     * false return; the caller retries. The daemon releases anything left held down when the pipe closes.
+     */
+    suspend fun input(deviceId: String, block: suspend dev.connect.api.client.InputPipe.() -> Unit): Boolean {
+        val c = client ?: return false
+        return try {
+            c.input(deviceId, block)
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** What [deviceId] last said about applying our input: false = its CONNECT control is off; null = no word yet. */
+    suspend fun inputReady(deviceId: String): Boolean? = runCatching {
+        val stats = client?.pluginCommand("input", "stats") as? JsonObject
+        ((stats?.get("peers") as? JsonObject)?.get(deviceId) as? JsonPrimitive)?.booleanOrNull
+    }.getOrNull()
 
     /** Run an API call; failures become a one-line message, success triggers a refresh. */
     fun act(key: String, label: String, block: suspend ConnectClient.() -> Unit) {
@@ -183,6 +184,5 @@ class ConnectController(private val home: () -> Path, private val scope: Corouti
 
     private companion object {
         const val REFRESH_COALESCE_MS = 150L
-        const val MAX_ART = 16
     }
 }

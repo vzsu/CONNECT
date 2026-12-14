@@ -2,6 +2,7 @@ package dev.connect.daemon
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.connect.core.envelope.Platform
+import dev.connect.core.input.InputInjectorProvider
 import dev.connect.core.plugin.ConsoleLogger
 import dev.connect.core.storage.SqlDriverFactory
 import dev.connect.daemon.desktop.JmdnsDiscovery
@@ -10,6 +11,7 @@ import dev.connect.plugins.files.FilesPlugin
 import dev.connect.plugins.fleet.FleetPlugin
 import dev.connect.plugins.fleet.FleetState
 import dev.connect.plugins.fleet.StaticFleetProbe
+import dev.connect.plugins.input.InputPlugin
 import dev.connect.plugins.media.MediaPlugin
 import dev.connect.plugins.media.MediaSource
 import dev.connect.plugins.media.MediaSourceProvider
@@ -51,7 +53,12 @@ fun main(args: Array<String>) {
             appVersion = VERSION,
             log = log,
             displayNameDefault = opts["name"] ?: hostName(),
-            plugins = { listOf(FilesPlugin(), PingPlugin(), FleetPlugin(desktopFleet(home)), MediaPlugin(desktopMedia(dataDir, log))) },
+            plugins = {
+                listOf(
+                    FilesPlugin(), PingPlugin(), FleetPlugin(desktopFleet(home)), InputPlugin(InputInjectorProvider.best()),
+                    MediaPlugin(desktopMedia(dataDir, log)),
+                )
+            },
             discovery = { JmdnsDiscovery(it) },
             apiPort = opts["api-port"]?.toInt(),
             listenPort = opts["port"]?.toInt(),

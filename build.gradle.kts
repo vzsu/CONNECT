@@ -168,8 +168,10 @@ val checkMotion by tasks.registering {
                 f.isFile && f.extension == "kt" && !rel.startsWith("CONNECT/") && "/build/" !in "/$rel"
             }
             .toList()
-        val springs = src.flatMap { f -> Regex("""\bspring\s*(<[^>(]*>)?\s*\(""").findAll(f.readText()).map { f.relativeTo(rootDir).path }.toList() }
-        val tweens = src.flatMap { f -> Regex("""\btween\s*\(""").findAll(f.readText()).map { f.relativeTo(rootDir).path }.toList() }
+        // invariantSeparatorsPath: on Windows relativeTo().path has backslashes and would never equal motionFile.
+        fun matches(re: Regex) = src.flatMap { f -> re.findAll(f.readText()).map { f.relativeTo(rootDir).invariantSeparatorsPath }.toList() }
+        val springs = matches(Regex("""\bspring\s*(<[^>(]*>)?\s*\("""))
+        val tweens = matches(Regex("""\btween\s*\("""))
         val motionFile = "ui-tokens/src/commonMain/kotlin/dev/connect/ui/tokens/Motion.kt"
         if (springs.size != 3 || springs.any { it != motionFile }) {
             throw GradleException("Expected exactly 3 spring specs in $motionFile, found ${springs.size}: $springs")
@@ -195,7 +197,13 @@ dependencies {
     }
     detektCli("io.gitlab.arturbosch.detekt:detekt-cli:1.23.8")
 }
-val lintedKotlin = listOf("**/src/**/*.kt", "**/*.gradle.kts", "!**/build/**", "!third-party/**", "!CONNECT/**")
+// No "!CONNECT/**": the docs hold no Kotlin, and on Windows (case-insensitive) that negation also dropped every
+// dev/connect/... source file, so a local Windows lint passed what CI then failed.
+val lintedKotlin = listOf("**/src/**/*.kt", "**/*.gradle.kts", "!**/build/**", "!third-party/**")
+
+// Patterns go to ktlint on stdin, NUL-separated (its delimiter), never as arguments: the java launcher on Windows
+// expands wildcard arguments itself.
+fun JavaExec.ktlintPatterns() { standardInput = java.io.ByteArrayInputStream(lintedKotlin.joinToString("\u0000").toByteArray()) }
 
 val ktlintCheck by tasks.registering(JavaExec::class) {
     group = "verification"
@@ -203,7 +211,8 @@ val ktlintCheck by tasks.registering(JavaExec::class) {
     classpath = ktlintCli
     mainClass.set("com.pinterest.ktlint.Main")
     jvmArgs("--add-opens=java.base/java.lang=ALL-UNNAMED")
-    args(listOf("--relative") + lintedKotlin)
+    args("--relative", "--patterns-from-stdin")
+    ktlintPatterns()
 }
 tasks.register<JavaExec>("ktlintFormat") {
     group = "formatting"
@@ -211,7 +220,8 @@ tasks.register<JavaExec>("ktlintFormat") {
     classpath = ktlintCli
     mainClass.set("com.pinterest.ktlint.Main")
     jvmArgs("--add-opens=java.base/java.lang=ALL-UNNAMED")
-    args(listOf("--format", "--relative") + lintedKotlin)
+    args("--format", "--relative", "--patterns-from-stdin")
+    ktlintPatterns()
 }
 val detekt by tasks.registering(JavaExec::class) {
     group = "verification"
@@ -267,7 +277,8 @@ val installDesktop by tasks.registering(Sync::class) {
 // ---------------------------------------------------------------------------
 val androidMinSdk = 26
 val androidApiJars = listOf(
-    ":third-party:noise-kotlin", ":core", ":api-model", ":api-client", ":plugins:files", ":plugins:ping", ":plugins:fleet", ":plugins:media", ":daemon",
+    ":third-party:noise-kotlin", ":core", ":api-model", ":api-client",
+    ":plugins:files", ":plugins:ping", ":plugins:fleet", ":plugins:input", ":plugins:media", ":daemon",
 )
 
 val checkAndroidApi by tasks.registering {

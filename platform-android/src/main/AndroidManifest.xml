@@ -44,6 +44,19 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice|dataSync|mediaProjection" />
 
+        <!-- app-shell.md "Controls → a phone": off until the owner turns it on in Settings → Accessibility. -->
+        <service
+            android:name="dev.connect.platform.android.input.ControlService"
+            android:exported="false"
+            android:label="@string/control_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/control_service" />
+        </service>
         <!--
           Media (notifications-media-calls.md §2): Android shows active media sessions only to an app whose notification
           listener the user enabled. Bound by the system, never by us; it mirrors no notifications.

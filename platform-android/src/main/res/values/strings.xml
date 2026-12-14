@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="control_service_label">CONNECT control</string>
+    <string name="control_service_description">Lets your paired CONNECT devices drive this phone with their mouse and keyboard: an on-screen cursor, taps, swipes, Back and Home, and typing into the focused field. It does not read your screen or record anything, and it acts only on input from a paired device you allowed.</string>
+</resources>

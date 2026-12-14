@@ -5,6 +5,7 @@ import dev.connect.api.model.ApiPaths
 import dev.connect.api.model.EventDto
 import dev.connect.api.model.Problem
 import dev.connect.daemon.Daemon
+import dev.connect.plugins.input.InputPlugin
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
@@ -35,6 +36,7 @@ import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
+import io.ktor.websocket.readText
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -166,6 +168,7 @@ class ApiServer(private val daemon: Daemon, private val home: Path, private val 
                 reply(OpenApi.document(operations, daemon.options.appVersion))
             }
             eventStream()
+            inputStream()
         }
     }
 
@@ -198,6 +201,40 @@ class ApiServer(private val daemon: Daemon, private val home: Path, private val 
                 clientCount.decrementAndGet()
                 if (slow) log.warn("event client dropped: slow_consumer")
             }
+        }
+    }
+
+    /**
+     * `GET /v1/input/stream?to=<device>` — the UI's input pipe (app-shell.md "Controls"). One WebSocket for the
+     * session instead of an HTTP request per event: text frames, one event each, space-separated —
+     * `m dx dy` · `s dx dy` · `b button 1|0` · `k hidcode 1|0` · `t text…`. Parsing is a split, no JSON.
+     */
+    private fun Route.inputStream() {
+        operations += Operation("GET", "/v1/input/stream", "WebSocket input pipe to a connected device (upgrade). ?to= device",
+            "input", null, null, listOf("to"), 101)
+        webSocket("/v1/input/stream") {
+            val input = daemon.node.host.plugin(InputPlugin.ID) as? InputPlugin
+            val to = call.request.queryParameters["to"]?.let { ref -> daemon.node.peers.resolve(ref).singleOrNull()?.nodeId }
+            if (input == null || to == null) {
+                close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, if (input == null) "no input plugin" else "unknown device"))
+                return@webSocket
+            }
+            for (frame in incoming) {
+                if (frame !is Frame.Text) continue
+                runCatching { dispatchInput(input, to, frame.readText()) }.onFailure { log.debug("input frame: ${it.message}") }
+            }
+            input.source.releaseFrom(to)
+        }
+    }
+
+    private suspend fun dispatchInput(input: InputPlugin, to: String, line: String) {
+        val p = line.split(' ', limit = 3)
+        when (p[0]) {
+            "m" -> input.source.move(to, p[1].toFloat(), p[2].toFloat())
+            "s" -> input.source.scroll(to, p[1].toFloat(), p[2].toFloat())
+            "b" -> input.source.button(to, p[1].toInt(), p[2] == "1")
+            "k" -> input.source.key(to, p[1].toInt(), p[2] == "1")
+            "t" -> input.source.text(to, line.substring(2))
         }
     }
 

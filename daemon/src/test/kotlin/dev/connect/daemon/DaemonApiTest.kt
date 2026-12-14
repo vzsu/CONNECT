@@ -63,7 +63,13 @@ class DaemonApiTest {
         running.forEach { runCatching { it.stop() } }
     }
 
-    private fun daemon(name: String, platform: Platform = Platform.WINDOWS, apiPort: Int = 0, recv: Path? = null): Daemon {
+    private fun daemon(
+        name: String,
+        platform: Platform = Platform.WINDOWS,
+        apiPort: Int = 0,
+        recv: Path? = null,
+        injector: dev.connect.core.input.InputInjector? = null,
+    ): Daemon {
         val home = tempDir("home-$name")
         if (recv != null) {
             Files.writeString(home.resolve("config.toml"), """
@@ -79,7 +85,12 @@ class DaemonApiTest {
         val d = Daemon(DaemonOptions(
             home = home, platform = platform, secretStore = InMemorySecretStore(), dbFactory = sqliteIn(home),
             appVersion = "test", log = ConsoleLogger.named(name), displayNameDefault = name,
-            plugins = { listOf(FilesPlugin(), PingPlugin(), FleetPlugin(StaticFleetProbe(FleetState(batteryPct = 80, appVersion = "test")))) },
+            plugins = {
+                listOf(
+                    FilesPlugin(), PingPlugin(), FleetPlugin(StaticFleetProbe(FleetState(batteryPct = 80, appVersion = "test"))),
+                    dev.connect.plugins.input.InputPlugin(injector),
+                )
+            },
             apiPort = apiPort, listenPort = 0,
         ))
         running += d
@@ -110,10 +121,96 @@ class DaemonApiTest {
         assertEquals(64, token.length) // 32 random bytes
 
         // Loopback only: the same port on a LAN address must refuse the connection.
+        // Windows retries a refused SYN twice (~2 s) before reporting it, so the timeout must outlast that or a
+        // refusal shows up as SocketTimeoutException.
         val lan = JmdnsDiscovery.lanAddresses().firstOrNull()
         if (lan != null) {
-            assertFailsWith<ConnectException> { Socket().use { it.connect(InetSocketAddress(lan, port), 1000) } }
+            assertFailsWith<ConnectException> { Socket().use { it.connect(InetSocketAddress(lan, port), 5000) } }
         }
+    }
+
+    /** Records what a remote device made this one do. */
+    private class RecordingInjector(@Volatile var on: Boolean = true) : dev.connect.core.input.InputInjector {
+        val log: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        override val ready get() = on
+        override fun move(dx: Float, dy: Float) { log += "move $dx $dy" }
+        override fun button(button: Int, down: Boolean) { log += "button $button $down" }
+        override fun scroll(dx: Float, dy: Float) { log += "scroll $dx $dy" }
+        override fun key(code: Int, down: Boolean) { log += "key $code $down" }
+        override fun text(s: String) { log += "text $s" }
+    }
+
+    private suspend fun pairPcAndPhone(pc: Daemon, phone: Daemon) = kotlinx.coroutines.coroutineScope {
+        val pcApi = client(pc); val phoneApi = client(phone)
+        val outgoing = pcApi.pair("127.0.0.1:${phone.transport.listenPort}")
+        eventually(what = "phone sees the request") { phoneApi.pairings().isNotEmpty() }
+        val a = async(Dispatchers.IO) { pcApi.confirm("phone", sas = outgoing.sas) }
+        val b = async(Dispatchers.IO) { phoneApi.confirm("pc", sas = outgoing.sas) }
+        assertTrue(a.await().ok && b.await().ok)
+        eventually(15_000, "connected both ways") {
+            pcApi.devices().any { it.name == "phone" && it.connected } && phoneApi.devices().any { it.name == "pc" && it.connected }
+        }
+    }
+
+    @Test
+    fun `a phone drives the PC through the input pipe, and a dropped pipe releases held keys`() = runBlocking {
+        val inj = RecordingInjector()
+        val pc = daemon("pc", Platform.WINDOWS, injector = inj)
+        val phone = daemon("phone", Platform.ANDROID)
+        pc.start(); phone.start()
+        pairPcAndPhone(pc, phone)
+        client(phone).input("pc") {
+            move(3f, -2f)
+            scroll(0f, 1f)
+            button(0, true); button(0, false)
+            key(0xE0, true) // Ctrl held when the pipe closes
+            text("hi there")
+        }
+        eventually(10_000, "PC applied every event") {
+            inj.log.containsAll(listOf("move 3.0 -2.0", "scroll 0.0 1.0", "button 0 true", "button 0 false", "key 224 true", "text hi there", "key 224 false"))
+        }
+        // Order on the reliable stream is preserved: the release comes after the press.
+        assertTrue(inj.log.indexOf("key 224 false") > inj.log.indexOf("key 224 true"))
+    }
+
+    @Test
+    fun `a target that can't apply input says so, and says so again once it can`() = runBlocking {
+        val inj = RecordingInjector(on = false)
+        val pc = daemon("pc", Platform.WINDOWS, injector = inj)
+        val phone = daemon("phone", Platform.ANDROID)
+        pc.start(); phone.start()
+        pairPcAndPhone(pc, phone)
+        val pcId = client(pc).state().node.id // the status map is keyed by node id, as the UI asks for it
+        fun ready() = runBlocking {
+            val stats = client(phone).pluginCommand("input", "stats") as kotlinx.serialization.json.JsonObject
+            (stats["peers"] as kotlinx.serialization.json.JsonObject)[pcId]?.toString()
+        }
+        client(phone).input("pc") { button(0, true); button(0, false) }
+        eventually(10_000, "the phone learns the PC is not applying input") { ready() == "false" }
+        assertTrue(inj.log.isEmpty(), "nothing is applied while not ready")
+        inj.on = true
+        client(phone).input("pc") { move(1f, 1f) }
+        eventually(10_000, "the phone learns it is applied now") { ready() == "true" && inj.log.isNotEmpty() }
+    }
+
+    @Test
+    fun `settings edit config toml in place and flag a restart`() = runBlocking {
+        val d = daemon("pc"); d.start()
+        val c = client(d)
+        val before = c.settings()
+        assertEquals("pc", before.name)
+        assertFalse(before.restartNeeded)
+        val dest = d.options.home.resolve("inbox").toAbsolutePath().toString()
+        val after = c.updateSettings(dev.connect.api.model.SettingsUpdate(name = "Desk", autoAccept = false, destination = dest))
+        assertEquals("Desk", after.name)
+        assertFalse(after.autoAccept)
+        assertEquals(dest, after.destination)
+        assertTrue(after.restartNeeded)
+        val text = Files.readString(d.options.home.resolve("config.toml"))
+        assertTrue(text.contains("# FR-5.4"), "comments survive")
+        val bad = assertFailsWith<ApiException> { c.updateSettings(dev.connect.api.model.SettingsUpdate(destination = "relative/dir")) }
+        assertEquals(400, bad.problem.status)
+        assertEquals("Desk", c.settings().name, "a refused change writes nothing")
     }
 
     @Test

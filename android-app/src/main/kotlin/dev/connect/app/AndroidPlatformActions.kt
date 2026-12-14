@@ -8,6 +8,8 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.lifecycleScope
 import dev.connect.platform.android.AndroidLogger
 import dev.connect.platform.android.media.MediaListenerService
@@ -107,6 +109,12 @@ class AndroidPlatformActions(private val activity: ComponentActivity) : Platform
         }
     }
 
+    override fun controlReady() = dev.connect.platform.android.input.ControlService.current != null
+
+    override fun openControlSettings() {
+        launch { activity.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+    }
+
     override fun openOemSettings() {
         val vendor = OemBatteryGuide.forDevice(app)?.intent
         if (vendor == null || !launch { activity.startActivity(vendor) }) {
@@ -125,6 +133,25 @@ class AndroidPlatformActions(private val activity: ComponentActivity) : Platform
     override fun setStartOnBoot(on: Boolean) {
         prefs.startOnBoot = on
         _battery.update { it.copy(startOnBoot = on) }
+    }
+
+    override suspend fun thumbnail(location: String, px: Int): ImageBitmap? = withContext(Dispatchers.IO) {
+        Thumbnails.load(app, location, px)?.asImageBitmap()
+    }
+
+    override suspend fun image(location: String, px: Int): ImageBitmap? = withContext(Dispatchers.IO) {
+        Thumbnails.full(app, location, px)?.asImageBitmap()
+    }
+
+    override fun open(location: String) {
+        val uri = if (location.startsWith("content:") || location.startsWith("file:")) Uri.parse(location) else Thumbnails.shareable(app, location)
+        val type = app.contentResolver.getType(uri) ?: android.webkit.MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(location.substringAfterLast('.', "").lowercase()) ?: "*/*"
+        runCatching {
+            activity.startActivity(
+                Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            )
+        }.onFailure { log.warn("open $location: ${it.message}") }
     }
 
     override fun refresh() {

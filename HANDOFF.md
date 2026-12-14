@@ -4,8 +4,36 @@ Branch `ccr-7ce02bb4-fhyu2x`. Spec: `CONNECT/` (the roadmap in `CONNECT/10-roadm
 starts until the previous phase's exit criteria are met **with evidence**).
 
 **Status:** Phase 0 and Phase 1 software is complete and green on the simulated link (`LoopbackTransport`) and on real
-loopback sockets. **The hardware exit criteria are not met**: nothing has run on a real Windows PC and Android phone
-yet. Phase 2 (clipboard, input, Shizuku) must not start until they are.
+loopback sockets, on Linux CI **and now on a real Windows 11 PC** (see "Windows session" below). **The hardware exit
+criteria are not met**: no Android device has been connected yet. Phase 2 (clipboard, input, Shizuku) must not start
+until they are.
+
+## Windows session (2026-12-07, on the owner's PC)
+
+PC: Windows 11 Home 10.0.26300, AMD Ryzen 3 7320U (4 cores / 8 threads, 15 W), Wi-Fi 192.168.31.x, JDK 21.0.13
+(Temurin), Android SDK at `C:\Users\Chaitanya\agentShellEnv\android_sdk`. First time the suite ran on Windows. Six
+real bugs found and fixed, each measured:
+
+| Bug | Symptom on Windows | Fix | Evidence |
+|---|---|---|---|
+| `checkMotion` path compare | build failed: 3 springs "not in" Motion.kt | `invariantSeparatorsPath` | build green |
+| `~` expansion in files destination | `C:\Users\CHAITA~1\…` (8.3 temp dir) became `C:/Users/CHAITAC:\Users\…1/…`; every received file failed | expand only a leading `~` | `ExpandHomeTest`; cli/daemon/android-app tests green |
+| Send failure on link loss | receiver-kill test ended FAILED (never resumes) | `PeerUnavailable`/no session → WAITING | `FilesPluginTest` green |
+| OS timer granularity | every 0.5–2 ms wait took **15.5 ms p50** (windowless process is power-throttled; `timeBeginPeriod` ignored) | `WindowsTimerResolution`: opt out of timer throttling + `timeBeginPeriod(1)`, via a core SPI | `parkNanos(2 ms)` p50 **2.1 ms**, p95 3.0 ms (`WindowsTimerResolutionTest`) |
+| Realtime receive path | realtime reached the plugin **80 ms** after a 5 ms link (transport arrival 5–12 ms) | priority lane on its own max-priority thread; `PeerHandle` cap sets cached by grant generation (was ~30 grant checks per message, 24–176 ms under load) | REORDER age p50 **10 ms**; `QosTest` realtime p99 under bulk 9.1 ms |
+| Clock-sync stamps | t2/t4 taken when the node got to the message: session-start backlog (30–240 ms) skewed every initial sample | stamp on transport arrival (clock-sync.md "on receive") | ASYMMETRIC 2/40 ms: off by 18–19 ms (theory 19; was 26–35); CLOCK_JUMP drift 0.08–0.3 ms (was 3 ms) |
+
+**Still open on this PC (not fixed, numbers recorded):**
+- **Pacer reads host delay as queue on a loaded 4-core laptop.** In 1 of 4 isolated drop runs and 2 of 3 full-suite
+  runs, LONG_DROP's setup timed out at "a third of the way": pacer at **5 Mbit/s on an 80 Mbit/s link**, probe RTT
+  42 ms vs 16 ms baseline while the simulated queue was near empty, 9.6 MB of the 10.5 MB needed in 30 s. Same family
+  as the original jitter collapse; the existing noise defences don't trigger because the rate is above minimum.
+  Needs a measured fix (pacer sim with injected host delay), not a threshold change.
+- SLOW_LINK once showed progress flat for ~5 s (`209811` × 5 samples) in a full-suite run; passed in the others.
+- DISK_FULL once re-sent 16.2 MB of a 14.7 MB file under full-suite load (bulk still in flight when the receiver
+  failed, plus a 6-chunk top-up); passed 2/2 in isolation.
+- `CliTest > watch --json` timed out once in the full run; 3/3 green alone.
+All four are load-dependent on this machine (two full nodes, crypto and hashing in one JVM on 4 cores).
 
 ## Commands
 
@@ -104,7 +132,7 @@ utilisation 69–84 %, p95 queue 2.5–66 ms, all within thresholds.
 
 ## Now playing / media — built ahead of the roadmap at the owner's request
 
-Phase 3 work (media plugin + Island) was built before the Phase 0/1 hardware exit criteria have evidence, because the
+Phase 3 work (media plugin + now playing in the Island) was built before the Phase 0/1 hardware exit criteria have evidence, because the
 owner asked for it explicitly. It does not change those criteria: they still gate Phase 2.
 
 - **`plugins/media`**: `media.state` / `media.command` / `media.sync` / `media.artReq` / `media.art` on CONTROL.
@@ -115,11 +143,12 @@ owner asked for it explicitly. It does not change those criteria: they still gat
   Picks up Spotify, browsers, any app that registers with Windows media controls. **Untested on Windows.**
 - **Android source**: `MediaListenerService` (notification access) + `MediaSessionManager`, event-driven.
   Robolectric-tested only. **Untested on a phone.**
-- **Island** (`ui-desktop`, new): stub / idle / active (now playing: art, title, artist, app·device, live playhead,
-  prev/play-pause/next) / expanded (other sessions, one-tap "Show what's playing on <device>", fleet).
-  Renders in `ui-desktop/build/island/*.png` (`IslandRenderTest`). Window flags (always-on-top, non-focusable,
-  transparent) **untested on Windows**; WS_EX_NOACTIVATE is approximated with a non-focusable AWT window.
-  Run: `./gradlew :ui-desktop:run` with the daemon running.
+- **Island**: music is a second thing that makes the existing Island (`ui-desktop/.../island/`) Active. A transfer
+  in flight still comes first. Active shows the shared now-playing row (art, title, artist, app · device, live
+  playhead, prev / play-pause / next). Expanded adds that row, up to two other players, and a one-tap
+  "Show what's playing on <device>" (admin only). Paused music folds away after 5 min. Media follows the
+  `media.changed` event stream (`IslandMedia.kt`), not the 1 s fleet poll, so the playhead never waits on a poll.
+  Renders: `docs/screens/island-now-playing-*.png` (`IslandMediaTest`).
 - **Phone**: "Now playing" card on Home with controls; an "Allow notification access" banner when Android blocks us.
 - **Shared**: `NowPlayingRow`, `GlyphButton`, glyphs NEXT/PREV/MUSIC in `ui-tokens`; `MediaView`/`NowPlaying` in
   `api-model`; `media()`, `mediaControl()`, `mediaArt()`, `mediaAccess()` in `api-client`
@@ -151,13 +180,66 @@ notification access off shows the banner and turning it on clears it without res
 10. Session churn: when both sides dial at once after a resume, logs can show more than one "session up" before the
     tie-break settles (functionally harmless; seen in earlier runs, not in the last 120 s LONG_DROP).
 11. detekt runs with a baseline of 328 pre-existing findings (above).
-12. Media: `artworkPng` is replaced by `artworkHash` + `media.artReq`/`media.art`; added `appName`, `rate`,
+12. **`connect pull` needs a spec decision**, not just code: `02-architecture/capability-model.md` has no capability
+    for a device reading another device's storage (only `file.send`/`file.recv`). Pull lets the PC read the phone's
+    files, so it needs a new capability (risk level, default, prompt mode) before it can be built. `rules` is Phase 4
+    (`fleet-handoff-rules.md`).
+13. The daemon keeps a 1 ms timer and opts out of Windows timer throttling while it runs (`WindowsTimerResolution`):
+    needed for NFR-1/2 on Windows, costs some idle power. Measure on battery as part of NFR-8.
+14. Node consumes REALTIME + CONTROL on one dedicated max-priority thread (`connect-priority-<name>`). A plugin
+    `handle()` that blocks on that path now blocks the lane, as it did before on the pool. Keep handlers short.
+15. **The Island (Phase 3) was started before Phases 0–2 met their exit criteria**, on the owner's explicit request
+    (2026-12-08: "first i want that notch in my laptop screen"). `ui-desktop/` has all four states, device dots,
+    live transfer progress, `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW` (verified: exstyle `0x8000080`), click-through
+    outside the capsule, follow-the-cursor monitor placement and fullscreen hiding, through `api-client` only.
+    Since added: drag-and-drop to send (verified, 5 MB to the Redmi, hash matches), pairing from the Island (NEARBY →
+    PAIR, the SAS card takes over the expanded state; the Pixel 6a was paired this way), the shared `ConnectedLink`
+    moment on both the Island and the phone, and a CONNECT window from the Island's gear (`ui-desktop/.../app/`):
+    devices with unpair and the capability matrix, nearby + pairing, and owner settings through a new
+    `GET/PUT /v1/settings` that edits config.toml in place (comments kept; applies on the next start, flagged by
+    `restartNeeded`). No spec covers a desktop main window: it mirrors the Android Settings/Device screens, and its
+    layout pieces are copies of ui-android `Parts.kt` (follow-up: move them into ui-tokens).
+    Not done from `island-window.md`: a "start the daemon" action (it says how
+    instead), Esc/click-outside (it collapses after 2 s away, since the Island never takes focus), `WM_DPICHANGED`
+    relayout, and the mixed-DPI / multi-monitor / z-order tests (one 1536×864 screen only). Run
+    `./gradlew :ui-desktop:createDistributable`, then `ui-desktop/build/compose/binaries/main/app/ui-desktop/ui-desktop.exe`
+    (`CONNECT_HOME` picks the daemon).
+16. **App shell, Controls (mouse/keyboard to a PC), Files and Apps pulled forward** on the owner's request
+    (2026-12-08). Spec first: `CONNECT/07-design-system/app-shell.md` and `CONNECT/04-features/apps-matrix.md`.
+    The owner chose the lowest-memory PC UI, so it stays Compose, borderless. Android input injection: Shizuku first,
+    then Accessibility as the fallback. Gamepads come later. Built: the dock on phones and the sidebar on tablets,
+    the Transfer Island on every device (`FROM › TO` breadcrumb), Files as a gallery of the transfer history with
+    on-device thumbnails, and Controls → PC → Mouse/Keys over the new `plugins/input`: moves on REALTIME latest-wins
+    with a per-peer seq, keys/clicks/text on CONTROL, held keys released when the pipe closes. Target side is
+    `WindowsInputInjector` (SendInput); the pipe is `/v1/input/stream`. Verified on hardware: a swipe on the Redmi's
+    trackpad moved the PC cursor 400,400 → 818,609 and back, 103 applied, 0 dropped. Not done: phone as a target
+    (Shizuku), screen mirror (Phase 5), the PC's borderless main window with sidebar and Admin, gamepads.
+    Same deviation, later on 2026-12-08:
+    - **PC window:** borderless, with a sidebar, Files as the default view, and Admin.
+    - **Explorer menu:** right-click → CONNECT → two named devices, or "Choose device…". Verified sending to the
+      Redmi.
+    - **Video player:** a libVLC/JNA player. Not verified, because VLC is not installed here.
+    - **Phones as control targets:** through the CONNECT control Accessibility service, driven from a phone's
+      Mouse/Keys tiles or from the PC pad window. Not verified on hardware yet: the owner has to turn the service on.
+    - **Fix:** the settings routes no longer use Java 11 file APIs, which `checkAndroidApi` caught.
+17. Media: `artworkPng` is replaced by `artworkHash` + `media.artReq`/`media.art`; added `appName`, `rate`,
     `canPlayPause`, `canSetVolume`. No ~10 s periodic refresh (the Do-not list forbids timer pushes) — drift-triggered
     instead. SMTC has no volume control. The Windows bridge polls the OS locally every 500 ms (never the network).
 
 ## Hardware exit criteria — needs a real Windows PC + Android phone on one Wi-Fi
 
 Cannot be done in a container. Use the PR template's checklist and record numbers in `docs/test-results/`.
+
+State on 2026-12-07: the owner's PC has adb 1.0.41 and scrcpy under `C:\Users\Chaitanya\agentShellEnv\`. The Redmi Pad
+answered on Wi-Fi at 192.168.31.94 with wireless-debugging ports open, but this PC's adb key is not paired with it
+(`adb connect` gives `offline`). Next step: on the tablet, Developer options → Wireless debugging → "Pair device with
+pairing code", then `adb pair <ip>:<port> <code>` and `adb connect <ip>:<connect-port>`.
+
+Update 2026-12-08: the Redmi Pad (now 192.168.31.135) is authorised over USB and on wireless adb (`adb tcpip 5555`).
+Done: `docs/phase0-results.md` and `docs/test-results/2026-12-08-hardware.md` — discovery, SAS pairing, transfers both
+ways incl. the share sheet, 1 GB with resume after a Wi-Fi drop, forced Doze, idle and loaded latency. Still open
+below: the Pixel 6a entirely, Redmi OEM onboarding, 2 h screen-off (a run was in progress), battery, iperf3,
+AP-isolation fallback, Keystore, 60 fps. From Git Bash, prefix adb with `MSYS_NO_PATHCONV=1`.
 
 - Phase 0 latency numbers: realtime p99 idle (NFR-1 ≤ 25 ms) and under bulk (NFR-2 ≤ 40 ms, ≤ 1.6× idle);
   bulk vs `iperf3`.

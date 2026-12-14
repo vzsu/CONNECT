@@ -4,13 +4,15 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// ui-desktop — the Island (island-window.md). Talks to the daemon over the local API only (api-client); every pixel
-// and every motion comes from ui-tokens.
+// ui-desktop — the Island (06-platform-windows/island-window.md). Talks to the daemon through api-client only:
+// checkModuleBoundaries rejects core, daemon, plugins and platform-* here. Win32 window styles go through JNA directly.
 dependencies {
     implementation(project(":ui-tokens"))
     implementation(project(":api-client"))
     implementation(compose.desktop.currentOs)
     implementation(libs.coroutines.swing)
+    implementation(libs.jna)
+    implementation(libs.jna.platform)
     runtimeOnly(libs.slf4j.nop)
 
     testImplementation(kotlin("test"))
@@ -19,6 +21,7 @@ dependencies {
 
 compose.desktop {
     application {
-        mainClass = "dev.connect.ui.desktop.MainKt"
+        mainClass = "dev.connect.ui.desktop.island.IslandMainKt"
+        jvmArgs += listOf("-Xmx160m")
     }
 }

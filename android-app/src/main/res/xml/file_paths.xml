@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files (app-shell.md): received files kept in app storage when no folder is chosen, opened in other apps. -->
+<paths>
+    <external-files-path name="received" path="Download/CONNECT/" />
+    <files-path name="received-internal" path="CONNECT/" />
+</paths>

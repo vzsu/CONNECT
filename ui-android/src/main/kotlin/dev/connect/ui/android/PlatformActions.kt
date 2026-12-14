@@ -30,6 +30,21 @@ interface PlatformActions {
     fun openNotificationAccess() {}
     /** Re-read battery and destination state (call on resume — the user may have changed settings). */
     fun refresh()
+
+    /** Files (app-shell.md): a square thumbnail of a transfer's [location], or null. Called off the UI thread. */
+    suspend fun thumbnail(location: String, px: Int): androidx.compose.ui.graphics.ImageBitmap? = null
+
+    /** Open a received or sent file in the app the system picks. */
+    fun open(location: String) {}
+
+    /** A photo for the viewer: about [px] on its long side, aspect kept. Defaults to the tile decoder. */
+    suspend fun image(location: String, px: Int): androidx.compose.ui.graphics.ImageBitmap? = thumbnail(location, px)
+
+    /** True while this phone's CONNECT control (Accessibility) service is on: paired devices can then drive it. */
+    fun controlReady(): Boolean = false
+
+    /** Opens the system screen where the owner turns CONNECT control on. */
+    fun openControlSettings() {}
 }
 
 enum class ServiceStatus { STOPPED, STARTING, RUNNING, PAUSED, FAILED }
